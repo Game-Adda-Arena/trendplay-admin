@@ -13,6 +13,21 @@ const TABS = [
   { id: 'audit', label: 'Audit Logs' }
 ];
 
+function getIstToday() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+}
+
+const DAILY_GAME_SLUGS = [
+  'shabd-guess', 'connections', 'word-ladder', 'lock-code',
+  'sudoku-mini', 'number-wordle', 'emoji-film', 'film-link',
+  'dialogue-guess', 'song-guess', 'flag-guess', 'country-guess'
+];
+
 export default function AdminDashboardPage() {
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState('');
@@ -27,14 +42,14 @@ export default function AdminDashboardPage() {
   const [settings, setSettings] = useState([]);
   const [logs, setLogs] = useState([]);
   const [statusMsg, setStatusMsg] = useState('');
-  const [puzzleForm, setPuzzleForm] = useState({
+  const [puzzleForm, setPuzzleForm] = useState(() => ({
     gameSlug: 'shabd-guess',
-    puzzleDate: new Date().toISOString().slice(0, 10),
+    puzzleDate: getIstToday(),
     difficulty: 'standard',
     publicJson: '{"hint":"Arena word"}',
     solutionJson: '{"answer":"ARENA"}',
     isPublished: true
-  });
+  }));
 
   useEffect(() => {
     const sb = getAdminSupabase();
@@ -111,6 +126,10 @@ export default function AdminDashboardPage() {
     try {
       const publicPayload = JSON.parse(puzzleForm.publicJson);
       const solutionPayload = JSON.parse(puzzleForm.solutionJson);
+      if (!solutionPayload || !String(solutionPayload.answer || '').trim()) {
+        setStatusMsg('Validation error: solutionPayload JSON must include a non-empty "answer" key.');
+        return;
+      }
       await adminApi('/api/admin/puzzles', {
         token: session.access_token,
         method: 'POST',
@@ -229,8 +248,15 @@ export default function AdminDashboardPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
           <form onSubmit={savePuzzle} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <h2 style={{ fontSize: '1.2rem' }}>Schedule Daily Puzzle (IST)</h2>
-            <input className="input" value={puzzleForm.gameSlug} onChange={(e) => setPuzzleForm({ ...puzzleForm, gameSlug: e.target.value })} placeholder="game slug" required />
+            <select className="input" value={puzzleForm.gameSlug} onChange={(e) => setPuzzleForm({ ...puzzleForm, gameSlug: e.target.value })} aria-label="Game slug">
+              {DAILY_GAME_SLUGS.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
             <input className="input" type="date" value={puzzleForm.puzzleDate} onChange={(e) => setPuzzleForm({ ...puzzleForm, puzzleDate: e.target.value })} required />
+            <select className="input" value={puzzleForm.difficulty} onChange={(e) => setPuzzleForm({ ...puzzleForm, difficulty: e.target.value })} aria-label="Difficulty">
+              <option value="easy">Easy</option>
+              <option value="standard">Standard</option>
+              <option value="hard">Hard</option>
+            </select>
             <textarea className="textarea" rows={3} value={puzzleForm.publicJson} onChange={(e) => setPuzzleForm({ ...puzzleForm, publicJson: e.target.value })} placeholder="Public payload JSON (no answers!)" />
             <textarea className="textarea" rows={3} value={puzzleForm.solutionJson} onChange={(e) => setPuzzleForm({ ...puzzleForm, solutionJson: e.target.value })} placeholder="Server-only solution JSON" />
             <label style={{ fontSize: '0.9rem', display: 'flex', gap: 8, alignItems: 'center' }}>
