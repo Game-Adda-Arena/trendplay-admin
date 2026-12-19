@@ -476,33 +476,62 @@ export default function AdminDashboardPage() {
 
   if (!session) {
     return (
-      <div className="admin-shell" style={{ maxWidth: 440, paddingTop: 90 }}>
-        <div className="panel">
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
-            <img src="/brand/trendplay-logo.png" alt="TRENDPLAY" style={{ height: 112, width: 'auto', objectFit: 'contain' }} />
+      <div className="admin-shell" style={{ maxWidth: 440, minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px' }}>
+        <div
+          className="panel"
+          style={{
+            width: '100%',
+            padding: '32px 26px',
+            borderRadius: 20,
+            border: '1px solid #2A243D',
+            boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
+            <img
+              src="/brand/trendplay-logo.png"
+              alt="TRENDPLAY"
+              style={{ height: 68, width: 'auto', objectFit: 'contain', borderRadius: 14 }}
+            />
           </div>
-          <div style={{ color: 'var(--lime)', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', textAlign: 'center' }}>
-            Restricted Console
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
+            <span
+              style={{
+                color: '#00E5FF',
+                background: 'rgba(0, 229, 255, 0.1)',
+                border: '1px solid rgba(0, 229, 255, 0.28)',
+                borderRadius: 999,
+                padding: '4px 12px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                letterSpacing: '0.12em',
+                textTransform: 'uppercase'
+              }}
+            >
+              Admin Portal
+            </span>
           </div>
-          <h1 style={{ fontSize: '1.65rem', margin: '6px 0 6px', textAlign: 'center' }}>TREND<span style={{ color: 'var(--cyan)' }}>PLAY</span> ADMIN</h1>
-          <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 20 }}>
-            Every request is verified server-side against <code>public.admin_users</code>.
+          <h1 style={{ fontSize: '1.55rem', margin: '8px 0 6px', textAlign: 'center', letterSpacing: '0.04em' }}>
+            TREND<span style={{ color: 'var(--cyan)' }}>PLAY</span>
+          </h1>
+          <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 22, textAlign: 'center', lineHeight: 1.5 }}>
+            Authorized team access only. Sign in to manage platform operations.
           </p>
           {!isSupabaseConfigured() && (
-            <p style={{ color: 'var(--amber)', fontSize: '0.85rem' }}>
-              Set <code>NEXT_PUBLIC_SUPABASE_URL</code>, <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and <code>NEXT_PUBLIC_API_URL</code> to sign in.
+            <p style={{ color: 'var(--amber)', fontSize: '0.85rem', textAlign: 'center' }}>
+              Service configuration is pending. Please check environment settings.
             </p>
           )}
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Admin email" required />
             <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" required />
-            <button type="submit" className="btn btn-primary">Sign In Securely</button>
+            <button type="submit" className="btn btn-primary" style={{ marginTop: 4 }}>Sign In</button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={handleForgotPassword}>
-              Send Password Reset / Recovery Link
+              Reset Password
             </button>
           </form>
-          {authNotice && <p style={{ color: 'var(--lime)', marginTop: 12, fontSize: '0.88rem' }}>{authNotice}</p>}
-          {authError && <p style={{ color: 'var(--danger)', marginTop: 12, fontSize: '0.88rem' }}>{authError}</p>}
+          {authNotice && <p style={{ color: 'var(--lime)', marginTop: 12, fontSize: '0.88rem', textAlign: 'center' }}>{authNotice}</p>}
+          {authError && <p style={{ color: 'var(--danger)', marginTop: 12, fontSize: '0.88rem', textAlign: 'center' }}>{authError}</p>}
         </div>
       </div>
     );
@@ -534,7 +563,7 @@ export default function AdminDashboardPage() {
         <div className="panel" style={{ borderColor: 'rgba(248, 113, 113, 0.5)' }}>
           <h1 style={{ fontSize: '1.5rem', marginBottom: 8, color: 'var(--danger)' }}>Access Forbidden (403)</h1>
           <p className="muted" style={{ fontSize: '0.92rem', marginBottom: 16 }}>
-            {errorMsg}. Only active users listed in <code>public.admin_users</code> may access this console.
+            {errorMsg}. This account does not have active administrator permissions.
           </p>
           <button type="button" className="btn btn-secondary" onClick={handleSignOut}>Sign Out</button>
         </div>
