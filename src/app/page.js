@@ -3,19 +3,48 @@
 import { useEffect, useState, useCallback } from 'react';
 import { getAdminSupabase, isSupabaseConfigured, adminApi } from '@/lib/adminClient';
 
-const TABS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'games', label: 'Games' },
-  { id: 'puzzles', label: 'Daily Puzzles' },
-  { id: 'content', label: 'Game Content' },
-  { id: 'achievements', label: 'Achievements' },
-  { id: 'leaderboards', label: 'Leaderboards' },
-  { id: 'rooms', label: 'Rooms' },
-  { id: 'players', label: 'Players' },
-  { id: 'reports', label: 'Reports' },
-  { id: 'settings', label: 'Settings' },
-  { id: 'audit', label: 'Audit Logs' }
+const NAV_GROUPS = [
+  {
+    title: 'Command Center',
+    items: [
+      { id: 'overview', label: 'Overview & Health', icon: '📊', desc: 'Live platform metrics, system health, and 1-click daily puzzle scheduling.' }
+    ]
+  },
+  {
+    title: 'Games & Content',
+    items: [
+      { id: 'games', label: 'Games Manager', icon: '🎮', desc: 'Enable or disable any of the 16 games and choose which appear as Featured.' },
+      { id: 'puzzles', label: 'Daily Puzzles', icon: '📅', desc: 'Schedule custom daily puzzles or auto-fill the next 7 days automatically.' },
+      { id: 'content', label: 'Game Content Bank', icon: '🎬', desc: 'Add or edit Emoji Film, Dialogue, Song, Flag, and Country quiz entries.' },
+      { id: 'achievements', label: 'Achievements', icon: '🏅', desc: 'Create and manage player milestones and badge criteria.' }
+    ]
+  },
+  {
+    title: 'Players & Fair Play',
+    items: [
+      { id: 'players', label: 'Players', icon: '👤', desc: 'View registered players, check stats, and ban or unban abusive accounts.' },
+      { id: 'leaderboards', label: 'Leaderboards', icon: '🏆', desc: 'Inspect top daily and all-time scores and remove suspicious entries.' },
+      { id: 'rooms', label: 'Live Rooms', icon: '👥', desc: 'Monitor active multiplayer rooms and clean up abandoned or stuck rooms.' },
+      { id: 'reports', label: 'Reports', icon: '🚩', desc: 'Review and resolve player bug or abuse reports.' }
+    ]
+  },
+  {
+    title: 'Platform & Security',
+    items: [
+      { id: 'settings', label: 'Settings', icon: '⚙️', desc: 'Configure global platform flags, maintenance mode, and room limits.' },
+      { id: 'audit', label: 'Activity Log', icon: '🛡️', desc: 'Audit trail of administrative changes and moderation actions.' }
+    ]
+  }
 ];
+
+const ALL_SECTIONS = NAV_GROUPS.flatMap((g) => g.items);
+
+function formatRoleLabel(role) {
+  if (role === 'super_admin') return 'Owner';
+  if (role === 'admin') return 'Admin';
+  if (role === 'editor') return 'Editor';
+  return 'Team';
+}
 
 function getIstToday() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -571,16 +600,51 @@ export default function AdminDashboardPage() {
     );
   }
 
+  async function autoScheduleNext7Days() {
+    if (!session?.access_token) return;
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await adminApi('/api/cron/daily-puzzles?days=7', {
+        token: session.access_token,
+        method: 'POST'
+      });
+      setStatusMsg(`Auto-scheduled next 7 days (${res.summary?.created ?? 0} created, ${res.summary?.already_exists ?? 0} already scheduled).`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
   return (
     <div className="admin-shell">
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
-        <div>
-          <h1 style={{ fontSize: '1.75rem' }}>TREND<span style={{ color: 'var(--cyan)' }}>PLAY</span> <span style={{ color: 'var(--lime)' }}>ADMIN</span></h1>
-          <div className="muted" style={{ fontSize: '0.86rem' }}>
-            {session.user.email} {overview?.adminRole ? `· Role: ${overview.adminRole}` : ''}
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 22, paddingBottom: 16, borderBottom: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <img
+            src="/brand/trendplay-logo.png"
+            alt="TRENDPLAY"
+            style={{ height: 42, width: 'auto', borderRadius: 10, objectFit: 'contain' }}
+          />
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h1 style={{ fontSize: '1.35rem', letterSpacing: '0.04em' }}>
+                TREND<span style={{ color: 'var(--cyan)' }}>PLAY</span> <span style={{ color: 'var(--lime)' }}>ADMIN</span>
+              </h1>
+              {overview?.adminRole && (
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', padding: '3px 9px', borderRadius: 999, background: 'rgba(0, 229, 255, 0.12)', color: 'var(--cyan)', border: '1px solid rgba(0, 229, 255, 0.3)' }}>
+                  {formatRoleLabel(overview.adminRole)}
+                </span>
+              )}
+            </div>
+            <div className="muted" style={{ fontSize: '0.82rem' }}>{session.user.email}</div>
           </div>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignOut}>Sign Out</button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={autoScheduleNext7Days}>
+            Auto-Schedule 7 Days
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignOut}>Sign Out</button>
+        </div>
       </header>
 
       {errorMsg && (
@@ -597,25 +661,66 @@ export default function AdminDashboardPage() {
 
       {loadingData && (
         <div className="muted" style={{ marginBottom: 12, fontSize: '0.86rem' }}>
-          Syncing admin telemetry...
+          Loading dashboard...
         </div>
       )}
 
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className={`tab${activeTab === t.id ? ' active' : ''}`} onClick={() => setActiveTab(t.id)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <div className="admin-layout">
+        <aside className="admin-sidebar" aria-label="Admin Navigation">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title}>
+              <div className="admin-nav-group-title">{group.title}</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {group.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`admin-nav-btn${activeTab === item.id ? ' active' : ''}`}
+                    onClick={() => setActiveTab(item.id)}
+                  >
+                    <span aria-hidden="true">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </aside>
+
+        <div style={{ minWidth: 0 }}>
+          {(() => {
+            const cur = ALL_SECTIONS.find((s) => s.id === activeTab);
+            if (!cur) return null;
+            return (
+              <div className="panel" style={{ marginBottom: 16, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <h2 style={{ fontSize: '1.15rem' }}>{cur.icon} {cur.label}</h2>
+                  <p className="muted" style={{ margin: '3px 0 0', fontSize: '0.84rem' }}>{cur.desc}</p>
+                </div>
+              </div>
+            );
+          })()}
 
       {activeTab === 'overview' && (
-        <div className="kpi-grid">
-          <div className="panel"><div className="kpi-val">{overview?.metrics?.activeGames ?? '—'}</div><div className="kpi-label">Active Games</div></div>
-          <div className="panel"><div className="kpi-val">{overview?.metrics?.totalPlayers ?? '—'}</div><div className="kpi-label">Total Players</div></div>
-          <div className="panel"><div className="kpi-val">{overview?.metrics?.resultsToday ?? '—'}</div><div className="kpi-label">Results Today (IST)</div></div>
-          <div className="panel"><div className="kpi-val">{overview?.metrics?.publishedPuzzlesToday ?? '—'}</div><div className="kpi-label">Published Puzzles</div></div>
-          <div className="panel"><div className="kpi-val">{overview?.metrics?.openReports ?? '—'}</div><div className="kpi-label">Open Reports</div></div>
+        <div>
+          <div className="kpi-grid">
+            <div className="panel"><div className="kpi-val">{overview?.metrics?.activeGames ?? '—'}</div><div className="kpi-label">Active Games</div></div>
+            <div className="panel"><div className="kpi-val">{overview?.metrics?.totalPlayers ?? '—'}</div><div className="kpi-label">Total Players</div></div>
+            <div className="panel"><div className="kpi-val">{overview?.metrics?.resultsToday ?? '—'}</div><div className="kpi-label">Plays Today</div></div>
+            <div className="panel"><div className="kpi-val">{overview?.metrics?.publishedPuzzlesToday ?? '—'}</div><div className="kpi-label">Today&apos;s Puzzles</div></div>
+            <div className="panel"><div className="kpi-val">{overview?.metrics?.openReports ?? '—'}</div><div className="kpi-label">Open Reports</div></div>
+          </div>
+          <div className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
+            <div>
+              <h3 style={{ fontSize: '1rem', marginBottom: 4 }}>Platform Operations &amp; Daily Automation</h3>
+              <p className="muted" style={{ margin: 0, fontSize: '0.86rem' }}>
+                API Gateway, Database, Email, and Daily Puzzle Engine are connected. Use the button to pre-fill the next 7 days of daily challenges without overwriting custom puzzles.
+              </p>
+            </div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={autoScheduleNext7Days}>
+              Auto-Fill Next 7 Days
+            </button>
+          </div>
         </div>
       )}
 
@@ -945,6 +1050,8 @@ export default function AdminDashboardPage() {
           </table>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }
