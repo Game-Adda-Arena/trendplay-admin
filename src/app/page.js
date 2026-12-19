@@ -7,6 +7,10 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'games', label: 'Games' },
   { id: 'puzzles', label: 'Daily Puzzles' },
+  { id: 'content', label: 'Game Content' },
+  { id: 'achievements', label: 'Achievements' },
+  { id: 'leaderboards', label: 'Leaderboards' },
+  { id: 'rooms', label: 'Rooms' },
   { id: 'players', label: 'Players' },
   { id: 'reports', label: 'Reports' },
   { id: 'settings', label: 'Settings' },
@@ -33,6 +37,10 @@ export default function AdminDashboardPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const [overview, setOverview] = useState(null);
   const [games, setGames] = useState([]);
@@ -40,8 +48,33 @@ export default function AdminDashboardPage() {
   const [players, setPlayers] = useState([]);
   const [reports, setReports] = useState([]);
   const [settings, setSettings] = useState([]);
+  const [editingSettingKey, setEditingSettingKey] = useState(null);
+  const [editingSettingValue, setEditingSettingValue] = useState('');
+  const [savingSetting, setSavingSetting] = useState(false);
   const [logs, setLogs] = useState([]);
+  const [contentItems, setContentItems] = useState([]);
+  const [achievements, setAchievements] = useState([]);
+  const [leaderboardEntries, setLeaderboardEntries] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [queuedPlayers, setQueuedPlayers] = useState(0);
+  const [loadingData, setLoadingData] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [contentForm, setContentForm] = useState({
+    gameSlug: 'emoji-film',
+    contentType: 'clue_pack',
+    title: '',
+    publicJson: '{}',
+    secretJson: '{}',
+    isActive: true
+  });
+  const [achForm, setAchForm] = useState({
+    code: '',
+    title: '',
+    description: '',
+    iconKey: 'trophy',
+    points: 100
+  });
   const [puzzleForm, setPuzzleForm] = useState(() => ({
     gameSlug: 'shabd-guess',
     puzzleDate: getIstToday(),
@@ -55,22 +88,31 @@ export default function AdminDashboardPage() {
     const sb = getAdminSupabase();
     if (!sb) return;
     sb.auth.getSession().then(({ data }) => setSession(data?.session || null));
-    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data: sub } = sb.auth.onAuthStateChange((event, s) => {
+      if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true);
+      setSession(s);
+    });
     return () => sub?.subscription?.unsubscribe();
   }, []);
 
   const loadAll = useCallback(async (token) => {
     setStatusMsg('');
+    setErrorMsg('');
+    setLoadingData(true);
     try {
       const ov = await adminApi('/api/admin/overview', { token });
       setOverview(ov);
-      const [g, p, pl, r, st, lg] = await Promise.allSettled([
+      const [g, p, pl, r, st, lg, ct, ach, lb, rm] = await Promise.allSettled([
         adminApi('/api/admin/games', { token }),
         adminApi('/api/admin/puzzles', { token }),
         adminApi('/api/admin/players', { token }),
         adminApi('/api/admin/reports', { token }),
         adminApi('/api/admin/settings', { token }),
-        adminApi('/api/admin/audit-logs', { token })
+        adminApi('/api/admin/audit-logs', { token }),
+        adminApi('/api/admin/content', { token }),
+        adminApi('/api/admin/achievements', { token }),
+        adminApi('/api/admin/leaderboards', { token }),
+        adminApi('/api/admin/rooms', { token })
       ]);
       if (g.status === 'fulfilled') setGames(g.value.games || []);
       if (p.status === 'fulfilled') setPuzzles(p.value.puzzles || []);
@@ -78,9 +120,18 @@ export default function AdminDashboardPage() {
       if (r.status === 'fulfilled') setReports(r.value.reports || []);
       if (st.status === 'fulfilled') setSettings(st.value.settings || []);
       if (lg.status === 'fulfilled') setLogs(lg.value.logs || []);
+      if (ct.status === 'fulfilled') setContentItems(ct.value.content || []);
+      if (ach.status === 'fulfilled') setAchievements(ach.value.achievements || []);
+      if (lb.status === 'fulfilled') setLeaderboardEntries(lb.value.entries || []);
+      if (rm.status === 'fulfilled') {
+        setRooms(rm.value.rooms || []);
+        setQueuedPlayers(rm.value.queuedPlayers || 0);
+      }
     } catch (err) {
       setOverview(null);
-      setStatusMsg(err.message);
+      setErrorMsg(err.message);
+    } finally {
+      setLoadingData(false);
     }
   }, []);
 
@@ -91,6 +142,7 @@ export default function AdminDashboardPage() {
   async function handleLogin(e) {
     e.preventDefault();
     setAuthError('');
+    setAuthNotice('');
     const sb = getAdminSupabase();
     if (!sb) {
       setAuthError('Supabase env variables are not configured.');
@@ -100,10 +152,56 @@ export default function AdminDashboardPage() {
     if (error) setAuthError(error.message);
   }
 
+  async function handleForgotPassword() {
+    setAuthError('');
+    setAuthNotice('');
+    const cleaned = email.trim();
+    if (!cleaned) {
+      setAuthError('Enter your admin email address first to receive a recovery link.');
+      return;
+    }
+    const sb = getAdminSupabase();
+    if (!sb) {
+      setAuthError('Supabase env variables are not configured.');
+      return;
+    }
+    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const { error } = await sb.auth.resetPasswordForEmail(cleaned, { redirectTo });
+    if (error) setAuthError(error.message);
+    else setAuthNotice('Password reset link sent if the account exists.');
+  }
+
+  async function handleUpdatePassword(e) {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    if (newPassword.length < 12) {
+      setAuthError('Password must be at least 12 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setAuthError('Passwords do not match.');
+      return;
+    }
+    const sb = getAdminSupabase();
+    if (!sb) return;
+    const { error } = await sb.auth.updateUser({ password: newPassword });
+    if (error) {
+      setAuthError(error.message);
+    } else {
+      setRecoveryMode(false);
+      setNewPassword('');
+      setConfirmPassword('');
+      setStatusMsg('Admin password updated successfully.');
+    }
+  }
+
   async function handleSignOut() {
     const sb = getAdminSupabase();
     if (sb) await sb.auth.signOut();
     setOverview(null);
+    setRecoveryMode(false);
+    setErrorMsg('');
   }
 
   async function toggleGameField(game, field) {
@@ -162,14 +260,231 @@ export default function AdminDashboardPage() {
     }
   }
 
+  function startEditSetting(setting) {
+    setStatusMsg('');
+    setEditingSettingKey(setting.key);
+    setEditingSettingValue(JSON.stringify(setting.value));
+  }
+
+  function cancelEditSetting() {
+    setEditingSettingKey(null);
+    setEditingSettingValue('');
+  }
+
+  async function saveSetting(key) {
+    if (!session?.access_token) return;
+    let parsedValue;
+    try {
+      parsedValue = JSON.parse(editingSettingValue);
+    } catch {
+      setStatusMsg(`Validation error: "${key}" must be valid JSON (e.g. true, 50, or "Asia/Kolkata").`);
+      return;
+    }
+
+    setSavingSetting(true);
+    setStatusMsg('');
+    try {
+      await adminApi('/api/admin/settings', {
+        token: session.access_token,
+        method: 'PATCH',
+        body: { key, value: parsedValue }
+      });
+      setEditingSettingKey(null);
+      setEditingSettingValue('');
+      setStatusMsg(`Setting "${key}" updated & audit-logged.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setSavingSetting(false);
+    }
+  }
+
+  async function createContent(e) {
+    e.preventDefault();
+    setStatusMsg('');
+    setErrorMsg('');
+    try {
+      const publicData = JSON.parse(contentForm.publicJson);
+      const secretData = JSON.parse(contentForm.secretJson);
+      await adminApi('/api/admin/content', {
+        token: session.access_token,
+        method: 'POST',
+        body: {
+          gameSlug: contentForm.gameSlug,
+          contentType: contentForm.contentType,
+          title: contentForm.title,
+          publicData,
+          secretData,
+          isActive: contentForm.isActive
+        }
+      });
+      setContentForm({ ...contentForm, title: '' });
+      setStatusMsg('Game content item created & audit-logged.');
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function toggleContent(item) {
+    setErrorMsg('');
+    try {
+      await adminApi('/api/admin/content', {
+        token: session.access_token,
+        method: 'PATCH',
+        body: { id: item.id, is_active: !item.is_active }
+      });
+      setStatusMsg(`Content "${item.title}" updated.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function deleteContent(item) {
+    if (!window.confirm(`Delete content item "${item.title}" permanently?`)) return;
+    setErrorMsg('');
+    try {
+      await adminApi(`/api/admin/content?id=${item.id}`, {
+        token: session.access_token,
+        method: 'DELETE'
+      });
+      setStatusMsg(`Content "${item.title}" deleted & audit-logged.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function createAchievement(e) {
+    e.preventDefault();
+    setStatusMsg('');
+    setErrorMsg('');
+    try {
+      await adminApi('/api/admin/achievements', {
+        token: session.access_token,
+        method: 'POST',
+        body: {
+          code: achForm.code.trim(),
+          title: achForm.title.trim(),
+          description: achForm.description.trim(),
+          iconKey: achForm.iconKey.trim() || 'trophy',
+          points: Number(achForm.points) || 50
+        }
+      });
+      setAchForm({ code: '', title: '', description: '', iconKey: 'trophy', points: 100 });
+      setStatusMsg('Achievement created & audit-logged.');
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function toggleAchievement(ach) {
+    setErrorMsg('');
+    try {
+      await adminApi('/api/admin/achievements', {
+        token: session.access_token,
+        method: 'PATCH',
+        body: { id: ach.id, is_active: !ach.is_active }
+      });
+      setStatusMsg(`Achievement "${ach.code}" updated.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function deleteAchievement(ach) {
+    if (!window.confirm(`Delete achievement "${ach.title}" (${ach.code}) permanently?`)) return;
+    setErrorMsg('');
+    try {
+      await adminApi(`/api/admin/achievements?id=${ach.id}`, {
+        token: session.access_token,
+        method: 'DELETE'
+      });
+      setStatusMsg(`Achievement "${ach.code}" deleted & audit-logged.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function toggleResultVerified(entry) {
+    const actionLabel = entry.verified_server ? 'Invalidate (remove from verified leaderboards)' : 'Restore verification for';
+    if (!window.confirm(`${actionLabel} score ${entry.score} by ${entry.profiles?.display_name || 'Player'}?`)) return;
+    setErrorMsg('');
+    try {
+      await adminApi('/api/admin/leaderboards', {
+        token: session.access_token,
+        method: 'PATCH',
+        body: { id: entry.id, verified_server: !entry.verified_server }
+      });
+      setStatusMsg(`Leaderboard entry ${!entry.verified_server ? 'verified' : 'invalidated'} & audit-logged.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function deleteLeaderboardResult(entry) {
+    if (!window.confirm(`Permanently delete result (${entry.games?.title || 'Game'} · Score ${entry.score})?`)) return;
+    setErrorMsg('');
+    try {
+      await adminApi(`/api/admin/leaderboards?id=${entry.id}`, {
+        token: session.access_token,
+        method: 'DELETE'
+      });
+      setStatusMsg('Leaderboard entry deleted & audit-logged.');
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function cancelRoom(room) {
+    if (!window.confirm(`Force-cancel room ${room.room_code} (${room.status})?`)) return;
+    setErrorMsg('');
+    try {
+      await adminApi('/api/admin/rooms', {
+        token: session.access_token,
+        method: 'PATCH',
+        body: { id: room.id, reason: 'Admin cancelled via console' }
+      });
+      setStatusMsg(`Room ${room.room_code} cancelled & audit-logged.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  async function cleanupRooms() {
+    if (!window.confirm('Expire all abandoned rooms and stale matchmaking queue entries?')) return;
+    setErrorMsg('');
+    try {
+      const res = await adminApi('/api/admin/rooms', {
+        token: session.access_token,
+        method: 'POST'
+      });
+      setStatusMsg(`Cleanup complete: ${res.cleaned?.expired_rooms ?? 0} rooms, ${res.cleaned?.expired_queue ?? 0} queue entries expired.`);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
   if (!session) {
     return (
       <div className="admin-shell" style={{ maxWidth: 440, paddingTop: 90 }}>
         <div className="panel">
-          <div style={{ color: 'var(--lime)', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+            <img src="/brand/trendplay-logo.png" alt="TRENDPLAY" style={{ height: 112, width: 'auto', objectFit: 'contain' }} />
+          </div>
+          <div style={{ color: 'var(--lime)', fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', textAlign: 'center' }}>
             Restricted Console
           </div>
-          <h1 style={{ fontSize: '1.9rem', margin: '8px 0 6px' }}>GAMEADDA ADMIN</h1>
+          <h1 style={{ fontSize: '1.65rem', margin: '6px 0 6px', textAlign: 'center' }}>TREND<span style={{ color: 'var(--cyan)' }}>PLAY</span> ADMIN</h1>
           <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 20 }}>
             Every request is verified server-side against <code>public.admin_users</code>.
           </p>
@@ -182,8 +497,46 @@ export default function AdminDashboardPage() {
             <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Admin email" required />
             <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" required />
             <button type="submit" className="btn btn-primary">Sign In Securely</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleForgotPassword}>
+              Send Password Reset / Recovery Link
+            </button>
+          </form>
+          {authNotice && <p style={{ color: 'var(--lime)', marginTop: 12, fontSize: '0.88rem' }}>{authNotice}</p>}
+          {authError && <p style={{ color: 'var(--danger)', marginTop: 12, fontSize: '0.88rem' }}>{authError}</p>}
+        </div>
+      </div>
+    );
+  }
+
+  if (recoveryMode) {
+    return (
+      <div className="admin-shell" style={{ maxWidth: 440, paddingTop: 90 }}>
+        <div className="panel">
+          <h1 style={{ fontSize: '1.5rem', marginBottom: 8 }}>Set New Admin Password</h1>
+          <p className="muted" style={{ fontSize: '0.88rem', marginBottom: 16 }}>
+            Choose a strong password (minimum 12 characters).
+          </p>
+          <form onSubmit={handleUpdatePassword} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <input className="input" type="password" minLength={12} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="New password (12+ chars)" required />
+            <input className="input" type="password" minLength={12} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Confirm password" required />
+            <button type="submit" className="btn btn-primary">Save Password</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignOut}>Cancel &amp; Sign Out</button>
           </form>
           {authError && <p style={{ color: 'var(--danger)', marginTop: 12, fontSize: '0.88rem' }}>{authError}</p>}
+        </div>
+      </div>
+    );
+  }
+
+  if (!loadingData && !overview?.adminRole && errorMsg) {
+    return (
+      <div className="admin-shell" style={{ maxWidth: 520, paddingTop: 90 }}>
+        <div className="panel" style={{ borderColor: 'rgba(248, 113, 113, 0.5)' }}>
+          <h1 style={{ fontSize: '1.5rem', marginBottom: 8, color: 'var(--danger)' }}>Access Forbidden (403)</h1>
+          <p className="muted" style={{ fontSize: '0.92rem', marginBottom: 16 }}>
+            {errorMsg}. Only active users listed in <code>public.admin_users</code> may access this console.
+          </p>
+          <button type="button" className="btn btn-secondary" onClick={handleSignOut}>Sign Out</button>
         </div>
       </div>
     );
@@ -193,7 +546,7 @@ export default function AdminDashboardPage() {
     <div className="admin-shell">
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
         <div>
-          <h1 style={{ fontSize: '1.75rem' }}>GAMEADDA <span style={{ color: 'var(--lime)' }}>ADMIN</span></h1>
+          <h1 style={{ fontSize: '1.75rem' }}>TREND<span style={{ color: 'var(--cyan)' }}>PLAY</span> <span style={{ color: 'var(--lime)' }}>ADMIN</span></h1>
           <div className="muted" style={{ fontSize: '0.86rem' }}>
             {session.user.email} {overview?.adminRole ? `· Role: ${overview.adminRole}` : ''}
           </div>
@@ -201,9 +554,21 @@ export default function AdminDashboardPage() {
         <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignOut}>Sign Out</button>
       </header>
 
+      {errorMsg && (
+        <div className="panel" style={{ marginBottom: 16, borderColor: 'rgba(248, 113, 113, 0.5)', color: 'var(--danger)' }}>
+          {errorMsg}
+        </div>
+      )}
+
       {statusMsg && (
         <div className="panel" style={{ marginBottom: 16, borderColor: 'rgba(197, 243, 106, 0.35)' }}>
           {statusMsg}
+        </div>
+      )}
+
+      {loadingData && (
+        <div className="muted" style={{ marginBottom: 12, fontSize: '0.86rem' }}>
+          Syncing admin telemetry...
         </div>
       )}
 
@@ -284,6 +649,160 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {activeTab === 'content' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <form onSubmit={createContent} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h2 style={{ fontSize: '1.2rem' }}>Add Game Content</h2>
+            <select className="input" value={contentForm.gameSlug} onChange={(e) => setContentForm({ ...contentForm, gameSlug: e.target.value })} aria-label="Content game">
+              {games.map((g) => <option key={g.slug} value={g.slug}>{g.title}</option>)}
+            </select>
+            <input className="input" value={contentForm.contentType} onChange={(e) => setContentForm({ ...contentForm, contentType: e.target.value })} placeholder="Content type (e.g. clue_pack)" required />
+            <input className="input" value={contentForm.title} onChange={(e) => setContentForm({ ...contentForm, title: e.target.value })} placeholder="Title" required />
+            <textarea className="textarea" rows={2} value={contentForm.publicJson} onChange={(e) => setContentForm({ ...contentForm, publicJson: e.target.value })} placeholder="Public JSON" />
+            <textarea className="textarea" rows={2} value={contentForm.secretJson} onChange={(e) => setContentForm({ ...contentForm, secretJson: e.target.value })} placeholder="Server-only secret JSON" />
+            <button type="submit" className="btn btn-primary" disabled={overview?.adminRole === 'moderator'}>Create Content</button>
+          </form>
+
+          <div className="panel table-wrap">
+            <h2 style={{ fontSize: '1.2rem', marginBottom: 12 }}>Game Content ({contentItems.length})</h2>
+            {contentItems.length === 0 ? (
+              <p className="muted">No game content items found.</p>
+            ) : (
+              <table>
+                <thead><tr><th>Title</th><th>Game / Type</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {contentItems.map((c) => (
+                    <tr key={c.id}>
+                      <td><strong>{c.title}</strong></td>
+                      <td>{c.games?.title || '—'} · <code>{c.content_type}</code></td>
+                      <td>{c.is_active ? 'Active' : 'Disabled'}</td>
+                      <td style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleContent(c)}>{c.is_active ? 'Disable' : 'Enable'}</button>
+                        {(!overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole)) && (
+                          <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteContent(c)}>Delete</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'achievements' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <form onSubmit={createAchievement} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h2 style={{ fontSize: '1.2rem' }}>Create Achievement</h2>
+            <input className="input" value={achForm.code} onChange={(e) => setAchForm({ ...achForm, code: e.target.value })} placeholder="Code (lowercase_snake)" required />
+            <input className="input" value={achForm.title} onChange={(e) => setAchForm({ ...achForm, title: e.target.value })} placeholder="Title" required />
+            <input className="input" value={achForm.description} onChange={(e) => setAchForm({ ...achForm, description: e.target.value })} placeholder="Description" required />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="input" value={achForm.iconKey} onChange={(e) => setAchForm({ ...achForm, iconKey: e.target.value })} placeholder="Icon key" />
+              <input className="input" type="number" min={0} max={5000} value={achForm.points} onChange={(e) => setAchForm({ ...achForm, points: e.target.value })} placeholder="Points" />
+            </div>
+            <button type="submit" className="btn btn-primary" disabled={overview?.adminRole && !['super_admin', 'admin'].includes(overview.adminRole)}>Add Achievement</button>
+          </form>
+
+          <div className="panel table-wrap">
+            <h2 style={{ fontSize: '1.2rem', marginBottom: 12 }}>Achievements ({achievements.length})</h2>
+            {achievements.length === 0 ? (
+              <p className="muted">No achievements configured.</p>
+            ) : (
+              <table>
+                <thead><tr><th>Code</th><th>Title</th><th>Points</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {achievements.map((a) => (
+                    <tr key={a.id}>
+                      <td><code>{a.code}</code></td>
+                      <td><strong>{a.title}</strong><div className="muted" style={{ fontSize: '0.78rem' }}>{a.description}</div></td>
+                      <td>{a.points}</td>
+                      <td>{a.is_active ? 'Active' : 'Disabled'}</td>
+                      <td style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleAchievement(a)}>{a.is_active ? 'Disable' : 'Enable'}</button>
+                        <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteAchievement(a)}>Delete</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'leaderboards' && (
+        <div className="panel table-wrap">
+          <h2 style={{ fontSize: '1.2rem', marginBottom: 12 }}>Leaderboard Moderation ({leaderboardEntries.length})</h2>
+          {leaderboardEntries.length === 0 ? (
+            <p className="muted">No submitted game results yet.</p>
+          ) : (
+            <table>
+              <thead><tr><th>Player</th><th>Game</th><th>Mode</th><th>Score</th><th>Verified</th><th>Actions</th></tr></thead>
+              <tbody>
+                {leaderboardEntries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>{entry.profiles?.display_name || 'Player'}</td>
+                    <td>{entry.games?.title || '—'}</td>
+                    <td>{entry.mode}</td>
+                    <td><strong>{entry.score}</strong></td>
+                    <td style={{ color: entry.verified_server ? 'var(--lime)' : 'var(--danger)' }}>{entry.verified_server ? 'Verified' : 'Unverified'}</td>
+                    <td style={{ display: 'flex', gap: 6 }}>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleResultVerified(entry)}>
+                        {entry.verified_server ? 'Invalidate' : 'Verify'}
+                      </button>
+                      {(!overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole)) && (
+                        <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteLeaderboardResult(entry)}>Delete</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'rooms' && (
+        <div className="panel table-wrap">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+            <div>
+              <h2 style={{ fontSize: '1.2rem', margin: 0 }}>Multiplayer Room Monitoring ({rooms.length})</h2>
+              <div className="muted" style={{ fontSize: '0.84rem' }}>Active matchmaking queue: <strong>{queuedPlayers}</strong></div>
+            </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={cleanupRooms}>Expire Abandoned Rooms</button>
+          </div>
+          {rooms.length === 0 ? (
+            <p className="muted">No multiplayer rooms recorded yet.</p>
+          ) : (
+            <table>
+              <thead><tr><th>Code</th><th>Game</th><th>Status</th><th>Players</th><th>Round</th><th>Action</th></tr></thead>
+              <tbody>
+                {rooms.map((rm) => (
+                  <tr key={rm.id}>
+                    <td><code>{rm.room_code}</code></td>
+                    <td>{rm.games?.title || '—'}</td>
+                    <td>{rm.status}</td>
+                    <td>{rm.room_players?.length || 0} / {rm.max_players}</td>
+                    <td>{rm.current_round} / {rm.total_rounds}</td>
+                    <td>
+                      {['waiting', 'active'].includes(rm.status) ? (
+                        <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => cancelRoom(rm)}>
+                          Force Cancel
+                        </button>
+                      ) : (
+                        <span className="muted">Closed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
       {activeTab === 'players' && (
         <div className="panel table-wrap">
           <table>
@@ -324,16 +843,57 @@ export default function AdminDashboardPage() {
 
       {activeTab === 'settings' && (
         <div className="panel table-wrap">
+          {overview?.adminRole && !['super_admin', 'admin'].includes(overview.adminRole) && (
+            <p className="muted" style={{ marginBottom: 12, fontSize: '0.86rem' }}>
+              Settings modifications require <code>super_admin</code> or <code>admin</code> role (enforced server-side).
+            </p>
+          )}
           <table>
-            <thead><tr><th>Key</th><th>Value</th><th>Public</th></tr></thead>
+            <thead><tr><th>Key</th><th>Value (JSON)</th><th>Public</th><th>Action</th></tr></thead>
             <tbody>
-              {settings.map((s) => (
-                <tr key={s.key}>
-                  <td><code>{s.key}</code></td>
-                  <td><code>{JSON.stringify(s.value)}</code></td>
-                  <td>{s.is_public ? 'Yes' : 'Private'}</td>
-                </tr>
-              ))}
+              {settings.map((s) => {
+                const isEditing = editingSettingKey === s.key;
+                const canEdit = !overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole);
+                return (
+                  <tr key={s.key}>
+                    <td>
+                      <code>{s.key}</code>
+                      {s.description && <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>{s.description}</div>}
+                    </td>
+                    <td>
+                      {isEditing ? (
+                        <input
+                          className="input"
+                          value={editingSettingValue}
+                          onChange={(e) => setEditingSettingValue(e.target.value)}
+                          aria-label={`Edit ${s.key}`}
+                          disabled={savingSetting}
+                          style={{ minWidth: 180 }}
+                        />
+                      ) : (
+                        <code>{JSON.stringify(s.value)}</code>
+                      )}
+                    </td>
+                    <td>{s.is_public ? 'Yes' : 'Private'}</td>
+                    <td>
+                      {isEditing ? (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn btn-primary btn-sm" disabled={savingSetting} onClick={() => saveSetting(s.key)}>
+                            {savingSetting ? 'Saving...' : 'Save'}
+                          </button>
+                          <button type="button" className="btn btn-secondary btn-sm" disabled={savingSetting} onClick={cancelEditSetting}>
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button type="button" className="btn btn-secondary btn-sm" disabled={!canEdit} onClick={() => startEditSetting(s)}>
+                          Edit
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

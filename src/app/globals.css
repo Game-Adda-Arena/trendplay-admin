@@ -1,15 +1,19 @@
 :root {
-  --bg: #080909;
-  --surface: #141616;
-  --surface-elevated: #1c1f1f;
-  --border: rgba(242, 240, 233, 0.1);
-  --border-strong: rgba(242, 240, 233, 0.2);
-  --lime: #C5F36A;
-  --lime-dim: rgba(197, 243, 106, 0.14);
-  --text: #F2F0E9;
-  --muted: #9D9C94;
-  --danger: #F87171;
-  --amber: #F5B841;
+  --bg: #07060B;
+  --surface: #110F1A;
+  --surface-elevated: #191626;
+  --border: rgba(246, 243, 238, 0.11);
+  --border-strong: rgba(246, 243, 238, 0.22);
+  --magenta: #FF2EA6;
+  --cyan: #00E5FF;
+  --amber-warm: #FF9F1C;
+  /* Legacy alias mapped to TrendPlay primary neon magenta */
+  --lime: #FF2EA6;
+  --lime-dim: rgba(255, 46, 166, 0.14);
+  --text: #F6F3EE;
+  --muted: #A4A0B0;
+  --danger: #FB7185;
+  --amber: #FF9F1C;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

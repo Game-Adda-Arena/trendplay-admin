@@ -1,6 +1,6 @@
-# GAMEADDA ARENA — Admin Console (`gameadda-admin`)
+# TRENDPLAY — Admin Console (`gameadda-admin`)
 
-Independent Next.js admin application for **GAMEADDA ARENA**, deployed separately on Vercel.
+Independent Next.js admin application for **TRENDPLAY**, deployed separately on Vercel.
 
 ## Security Model
 
