@@ -220,11 +220,20 @@ export default function ShopManagerTab({ items, banners, token, adminApi, onRelo
                 </tr>
               </thead>
               <tbody>
-                {filteredItems.map((it) => (
+                {filteredItems.map((it) => {
+                  const thumb = it.imageUrl || (it.category === 'cardback' ? `/artwork/shop/${it.id}.webp` : `/artwork/shop/${it.id}.jpg`);
+                  return (
                   <tr key={it.id}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        {it.imageUrl && <img src={it.imageUrl} alt="" width="34" height="34" style={{ borderRadius: 8, objectFit: 'cover' }} />}
+                        <img
+                          src={thumb}
+                          alt=""
+                          width="36"
+                          height="36"
+                          style={{ borderRadius: 8, objectFit: 'cover', background: '#140D24' }}
+                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                        />
                         <div>
                           <strong>{it.name}</strong>
                           <div style={{ fontSize: '0.72rem', opacity: 0.7 }}>{it.id}</div>
@@ -276,7 +285,8 @@ export default function ShopManagerTab({ items, banners, token, adminApi, onRelo
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

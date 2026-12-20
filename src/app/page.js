@@ -183,6 +183,7 @@ export default function AdminDashboardPage() {
         setQueuedPlayers(rm.value.queuedPlayers || 0);
       }
       if (si.status === 'fulfilled') setShopItems(si.value.items || []);
+      else setErrorMsg((prev) => prev || `Shop API unavailable: ${si.reason?.message || 'deploy or restart backend'}`);
       if (sb.status === 'fulfilled') setShopBanners(sb.value.banners || []);
       if (sg.status === 'fulfilled') setShopGrants(sg.value.grants || []);
     } catch (err) {
