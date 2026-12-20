@@ -1198,43 +1198,89 @@ export default function AdminDashboardPage() {
         <div className="panel table-wrap">
           {(() => {
             const adsSetting = settings.find((s) => s.key === 'rewarded_ads');
-            const adsEnabled = Boolean(adsSetting?.value?.enabled);
-            const adSlotId = String(adsSetting?.value?.adSlotId || '');
+            const val = adsSetting?.value || {};
+            const adsEnabled = Boolean(val.enabled);
+            const adClientId = String(val.adClientId || '');
+            const adSlotId = String(val.adSlotId || '');
+            const rewardCoins = Number(val.rewardCoins ?? 20);
+            const dailyLimit = Number(val.dailyLimit ?? 5);
+            const cooldownSec = Number(val.cooldownSec ?? 60);
             const canEdit = !overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole);
+            const isReady = adsEnabled && /^ca-pub-\d+$/.test(adClientId);
             return (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: 14, borderRadius: 12, background: 'var(--bg)', border: `1px solid ${adsEnabled ? 'var(--lime)' : 'var(--border)'}`, marginBottom: 16 }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
-                    Rewarded Ads (Watch Ad = +100 Coins / +1 Hint)
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  setSavingSetting(true);
+                  try {
+                    await apiFetch('/api/admin/settings', {
+                      token,
+                      method: 'PATCH',
+                      body: {
+                        key: 'rewarded_ads',
+                        value: {
+                          enabled: fd.get('enabled') === 'on',
+                          adClientId: String(fd.get('adClientId') || '').trim(),
+                          adSlotId: String(fd.get('adSlotId') || '').trim(),
+                          rewardCoins: Number(fd.get('rewardCoins') || 20),
+                          dailyLimit: Number(fd.get('dailyLimit') ?? 5),
+                          cooldownSec: Number(fd.get('cooldownSec') ?? 60)
+                        }
+                      }
+                    });
+                    setNotice('Rewarded Ads settings saved.');
+                    await loadAll(token);
+                  } catch (err) {
+                    setNotice(err.message);
+                  } finally {
+                    setSavingSetting(false);
+                  }
+                }}
+                style={{ padding: 16, borderRadius: 14, background: 'var(--bg)', border: `1px solid ${isReady ? 'var(--lime)' : 'var(--border)'}`, marginBottom: 18, display: 'grid', gap: 12 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '1rem' }}>Rewarded Ads (H5 Games Ads)</div>
+                    <div className="muted" style={{ fontSize: '0.8rem' }}>
+                      Status: <strong style={{ color: isReady ? 'var(--lime)' : 'var(--amber)' }}>{isReady ? 'Ready' : 'Ads script not loaded'}</strong>
+                    </div>
                   </div>
-                  <div className="muted" style={{ fontSize: '0.8rem', marginTop: 2 }}>
-                    Keep OFF until Google AdSense is approved. Slot ID: <code>{adSlotId || 'Not set'}</code>
-                  </div>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                    <input type="checkbox" name="enabled" defaultChecked={adsEnabled} />
+                    <span>Enabled</span>
+                  </label>
                 </div>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${adsEnabled ? 'btn-primary' : 'btn-secondary'}`}
-                  disabled={!canEdit || savingSetting}
-                  onClick={async () => {
-                    setSavingSetting(true);
-                    try {
-                      await apiFetch('/api/admin/settings', {
-                        token,
-                        method: 'PATCH',
-                        body: { key: 'rewarded_ads', value: { enabled: !adsEnabled, adSlotId } }
-                      });
-                      setNotice(`Rewarded Ads turned ${!adsEnabled ? 'ON' : 'OFF'}.`);
-                      await loadAll(token);
-                    } catch (err) {
-                      setNotice(err.message);
-                    } finally {
-                      setSavingSetting(false);
-                    }
-                  }}
-                >
-                  {adsEnabled ? 'Rewarded Ads: ON' : 'Rewarded Ads: OFF'}
-                </button>
-              </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                  <label style={{ fontSize: '0.78rem' }}>
+                    AdSense Publisher ID
+                    <input className="input" name="adClientId" defaultValue={adClientId} placeholder="ca-pub-1234567890123456" />
+                  </label>
+                  <label style={{ fontSize: '0.78rem' }}>
+                    Ad Slot ID (optional)
+                    <input className="input" name="adSlotId" defaultValue={adSlotId} placeholder="1234567890" />
+                  </label>
+                  <label style={{ fontSize: '0.78rem' }}>
+                    Reward Coins (1–100)
+                    <input className="input" type="number" min={1} max={100} name="rewardCoins" defaultValue={rewardCoins} />
+                  </label>
+                  <label style={{ fontSize: '0.78rem' }}>
+                    Daily Limit (0–20)
+                    <input className="input" type="number" min={0} max={20} name="dailyLimit" defaultValue={dailyLimit} />
+                  </label>
+                  <label style={{ fontSize: '0.78rem' }}>
+                    Cooldown (sec, 0–3600)
+                    <input className="input" type="number" min={0} max={3600} name="cooldownSec" defaultValue={cooldownSec} />
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={!canEdit || savingSetting}>
+                    {savingSetting ? 'Saving…' : 'Save Ads Settings'}
+                  </button>
+                </div>
+              </form>
             );
           })()}
           {overview?.adminRole && !['super_admin', 'admin'].includes(overview.adminRole) && (
