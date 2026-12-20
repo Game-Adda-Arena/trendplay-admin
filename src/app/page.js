@@ -13,7 +13,7 @@ const NAV_GROUPS = [
   {
     title: 'Games & Content',
     items: [
-      { id: 'games', label: 'Games Manager', icon: '🎮', desc: 'Enable or disable any of the 16 games and choose which appear as Featured.' },
+      { id: 'games', label: 'Games Manager', icon: '🎮', desc: 'Set any game Live, Under Maintenance, or Hidden, and manage Featured picks.' },
       { id: 'puzzles', label: 'Daily Puzzles', icon: '📅', desc: 'Schedule custom daily puzzles or auto-fill the next 7 days automatically.' },
       { id: 'content', label: 'Game Content Bank', icon: '🎬', desc: 'Add or edit Emoji Film, Dialogue, Song, Flag, and Country quiz entries.' },
       { id: 'achievements', label: 'Achievements', icon: '🏅', desc: 'Create and manage player milestones and badge criteria.' }
@@ -89,6 +89,11 @@ export default function AdminDashboardPage() {
   const [loadingData, setLoadingData] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [gameSearch, setGameSearch] = useState('');
+  const [gameCategory, setGameCategory] = useState('all');
+  const [selectedSlugs, setSelectedSlugs] = useState([]);
+  const [statusModal, setStatusModal] = useState(null); // { mode: 'single'|'bulk', game?, slugs?, status, message, until }
+  const [mpPauseStep, setMpPauseStep] = useState(0);
   const [contentForm, setContentForm] = useState({
     gameSlug: 'emoji-film',
     contentType: 'clue_pack',
@@ -244,6 +249,71 @@ export default function AdminDashboardPage() {
       await loadAll(session.access_token);
     } catch (err) {
       setStatusMsg(err.message);
+    }
+  }
+
+  function openStatusModal(game, nextStatus) {
+    setStatusModal({
+      mode: 'single',
+      game,
+      status: nextStatus,
+      message: game.maintenance_message || "We're improving this game. Please check back soon.",
+      until: game.maintenance_until ? game.maintenance_until.slice(0, 16) : ''
+    });
+  }
+
+  function openBulkStatusModal(slugs, nextStatus) {
+    setStatusModal({
+      mode: 'bulk',
+      slugs,
+      status: nextStatus,
+      message: "We're improving this game. Please check back soon.",
+      until: ''
+    });
+  }
+
+  async function confirmStatusModal(e) {
+    e.preventDefault();
+    if (!session?.access_token || !statusModal) return;
+    const untilIso = statusModal.until ? new Date(`${statusModal.until}:00+05:30`).toISOString() : null;
+    const msgVal = statusModal.status === 'live' ? null : (statusModal.message?.trim() || null);
+
+    try {
+      if (statusModal.mode === 'single') {
+        const g = statusModal.game;
+        // Optimistic update
+        setGames((prev) => prev.map((item) => (item.id === g.id ? { ...item, status: statusModal.status, maintenance_message: msgVal, maintenance_until: untilIso } : item)));
+        await adminApi('/api/admin/games', {
+          token: session.access_token,
+          method: 'PATCH',
+          body: {
+            id: g.id,
+            status: statusModal.status,
+            maintenance_message: msgVal,
+            maintenance_until: untilIso
+          }
+        });
+        setStatusMsg(`Updated ${g.title} → ${statusModal.status}`);
+      } else {
+        await adminApi('/api/admin/games/bulk-status', {
+          token: session.access_token,
+          method: 'POST',
+          body: {
+            slugs: statusModal.slugs,
+            status: statusModal.status,
+            message: msgVal,
+            until: untilIso
+          }
+        });
+        setSelectedSlugs([]);
+        setMpPauseStep(0);
+        setStatusMsg(`Updated ${statusModal.slugs.length} games → ${statusModal.status}`);
+      }
+      setStatusModal(null);
+      await loadAll(session.access_token);
+    } catch (err) {
+      setStatusMsg(err.message);
+      await loadAll(session.access_token);
     }
   }
 
@@ -704,7 +774,9 @@ export default function AdminDashboardPage() {
       {activeTab === 'overview' && (
         <div>
           <div className="kpi-grid">
-            <div className="panel"><div className="kpi-val">{overview?.metrics?.activeGames ?? '—'}</div><div className="kpi-label">Active Games</div></div>
+            <div className="panel"><div className="kpi-val">{games.filter((g) => (g.status || (g.is_active ? 'live' : 'hidden')) === 'live').length}</div><div className="kpi-label">Live Games</div></div>
+            <div className="panel"><div className="kpi-val" style={{ color: '#F59E0B' }}>{games.filter((g) => g.status === 'maintenance').length}</div><div className="kpi-label">Maintenance</div></div>
+            <div className="panel"><div className="kpi-val" style={{ color: '#9CA3AF' }}>{games.filter((g) => (g.status || (g.is_active ? 'live' : 'hidden')) === 'hidden').length}</div><div className="kpi-label">Hidden</div></div>
             <div className="panel"><div className="kpi-val">{overview?.metrics?.totalPlayers ?? '—'}</div><div className="kpi-label">Total Players</div></div>
             <div className="panel"><div className="kpi-val">{overview?.metrics?.resultsToday ?? '—'}</div><div className="kpi-label">Plays Today</div></div>
             <div className="panel"><div className="kpi-val">{overview?.metrics?.publishedPuzzlesToday ?? '—'}</div><div className="kpi-label">Today&apos;s Puzzles</div></div>
@@ -724,24 +796,171 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {activeTab === 'games' && (
-        <div className="panel table-wrap">
-          <table>
-            <thead><tr><th>Game</th><th>Category</th><th>Daily</th><th>Active</th><th>Featured</th></tr></thead>
-            <tbody>
-              {games.map((g) => (
-                <tr key={g.id}>
-                  <td><strong>{g.title}</strong><div className="muted" style={{ fontSize: '0.8rem' }}>{g.slug}</div></td>
-                  <td>{g.category}</td>
-                  <td>{g.has_daily ? 'Yes' : 'No'}</td>
-                  <td><button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleGameField(g, 'is_active')}>{g.is_active ? 'Active' : 'Disabled'}</button></td>
-                  <td><button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleGameField(g, 'is_featured')}>{g.is_featured ? 'Featured' : 'Normal'}</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {activeTab === 'games' && (() => {
+        const filteredGames = games.filter((g) => {
+          const catOk = gameCategory === 'all' || g.category === gameCategory;
+          const q = gameSearch.trim().toLowerCase();
+          const qOk = !q || g.title.toLowerCase().includes(q) || g.slug.toLowerCase().includes(q);
+          return catOk && qOk;
+        });
+        const mpSlugs = games.filter((g) => g.supports_multiplayer).map((g) => g.slug);
+        return (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  className="input"
+                  style={{ width: 220 }}
+                  placeholder={`Search ${games.length} games...`}
+                  value={gameSearch}
+                  onChange={(e) => setGameSearch(e.target.value)}
+                />
+                {['all', 'word', 'logic', 'movies', 'world', 'quick', 'board'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`btn btn-sm ${gameCategory === cat ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setGameCategory(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {selectedSlugs.length > 0 && (
+                  <>
+                    <button type="button" className="btn btn-sm btn-secondary" onClick={() => openBulkStatusModal(selectedSlugs, 'live')}>
+                      Set {selectedSlugs.length} Live
+                    </button>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => openBulkStatusModal(selectedSlugs, 'maintenance')}>
+                      Pause {selectedSlugs.length}
+                    </button>
+                  </>
+                )}
+                {mpSlugs.length > 0 && (
+                  mpPauseStep === 0 ? (
+                    <button type="button" className="btn btn-sm btn-secondary" onClick={() => setMpPauseStep(1)}>
+                      Pause all multiplayer
+                    </button>
+                  ) : (
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => openBulkStatusModal(mpSlugs, 'maintenance')}>
+                      Confirm pause {mpSlugs.length} MP games?
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div className="panel table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>
+                      <input
+                        type="checkbox"
+                        checked={filteredGames.length > 0 && filteredGames.every((g) => selectedSlugs.includes(g.slug))}
+                        onChange={(e) => setSelectedSlugs(e.target.checked ? filteredGames.map((g) => g.slug) : [])}
+                        aria-label="Select all"
+                      />
+                    </th>
+                    <th>Game ({filteredGames.length}/{games.length})</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Featured</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredGames.map((g) => {
+                    const st = g.status || (g.is_active ? 'live' : 'hidden');
+                    const pillColor = st === 'live' ? '#22C55E' : st === 'maintenance' ? '#F59E0B' : '#9CA3AF';
+                    const lastLog = logs.find((l) => l.entity_id === g.id && l.action === 'game.update');
+                    const tip = lastLog ? `Last updated: ${new Date(lastLog.created_at).toLocaleString()} by ${lastLog.admin_user_id}` : (g.status_updated_at ? `Updated ${new Date(g.status_updated_at).toLocaleString()}` : '');
+                    return (
+                      <tr key={g.id} title={tip}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={selectedSlugs.includes(g.slug)}
+                            onChange={(e) => setSelectedSlugs((prev) => e.target.checked ? [...prev, g.slug] : prev.filter((s) => s !== g.slug))}
+                            aria-label={`Select ${g.title}`}
+                          />
+                        </td>
+                        <td>
+                          <strong>{g.title}</strong>
+                          <div className="muted" style={{ fontSize: '0.78rem' }}>{g.slug}{g.maintenance_message ? ` · "${g.maintenance_message}"` : ''}</div>
+                        </td>
+                        <td>{g.category}</td>
+                        <td>
+                          <select
+                            className="input"
+                            style={{ width: 155, borderColor: pillColor, color: pillColor, fontWeight: 700 }}
+                            value={st}
+                            onChange={(e) => openStatusModal(g, e.target.value)}
+                            aria-label={`Status for ${g.title}`}
+                          >
+                            <option value="live">● Live</option>
+                            <option value="maintenance">● Under Maintenance</option>
+                            <option value="hidden">● Hidden</option>
+                          </select>
+                        </td>
+                        <td>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleGameField(g, 'is_featured')}>
+                            {g.is_featured ? 'Featured' : 'Normal'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {statusModal && (
+              <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.72)', zIndex: 90, display: 'grid', placeItems: 'center', padding: 16 }}>
+                <form onSubmit={confirmStatusModal} className="panel" style={{ maxWidth: 440, width: '100%', display: 'grid', gap: 12 }}>
+                  <h3 style={{ margin: 0 }}>
+                    {statusModal.mode === 'single' ? `${statusModal.game.title} → ${statusModal.status}` : `Bulk update (${statusModal.slugs.length} games) → ${statusModal.status}`}
+                  </h3>
+                  <p className="muted" style={{ margin: 0, fontSize: '0.82rem', color: '#FDE047' }}>
+                    Players will see this within about a minute.
+                  </p>
+                  {statusModal.status !== 'live' && (
+                    <>
+                      <label style={{ fontSize: '0.82rem' }}>
+                        Message shown to players
+                        <textarea
+                          className="textarea"
+                          rows={3}
+                          maxLength={280}
+                          value={statusModal.message}
+                          onChange={(e) => setStatusModal({ ...statusModal, message: e.target.value })}
+                        />
+                      </label>
+                      <label style={{ fontSize: '0.82rem' }}>
+                        Back by (IST, optional)
+                        <input
+                          className="input"
+                          type="datetime-local"
+                          value={statusModal.until}
+                          onChange={(e) => setStatusModal({ ...statusModal, until: e.target.value })}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setStatusModal(null); setMpPauseStep(0); }}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="btn btn-primary btn-sm">
+                      Confirm
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {activeTab === 'puzzles' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
