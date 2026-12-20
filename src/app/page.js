@@ -977,6 +977,47 @@ export default function AdminDashboardPage() {
 
       {activeTab === 'settings' && (
         <div className="panel table-wrap">
+          {(() => {
+            const adsSetting = settings.find((s) => s.key === 'rewarded_ads');
+            const adsEnabled = Boolean(adsSetting?.value?.enabled);
+            const adSlotId = String(adsSetting?.value?.adSlotId || '');
+            const canEdit = !overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole);
+            return (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: 14, borderRadius: 12, background: 'var(--bg)', border: `1px solid ${adsEnabled ? 'var(--lime)' : 'var(--border)'}`, marginBottom: 16 }}>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
+                    Rewarded Ads (Watch Ad = +100 Coins / +1 Hint)
+                  </div>
+                  <div className="muted" style={{ fontSize: '0.8rem', marginTop: 2 }}>
+                    Keep OFF until Google AdSense is approved. Slot ID: <code>{adSlotId || 'Not set'}</code>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${adsEnabled ? 'btn-primary' : 'btn-secondary'}`}
+                  disabled={!canEdit || savingSetting}
+                  onClick={async () => {
+                    setSavingSetting(true);
+                    try {
+                      await apiFetch('/api/admin/settings', {
+                        token,
+                        method: 'PATCH',
+                        body: { key: 'rewarded_ads', value: { enabled: !adsEnabled, adSlotId } }
+                      });
+                      setNotice(`Rewarded Ads turned ${!adsEnabled ? 'ON' : 'OFF'}.`);
+                      await loadAll(token);
+                    } catch (err) {
+                      setNotice(err.message);
+                    } finally {
+                      setSavingSetting(false);
+                    }
+                  }}
+                >
+                  {adsEnabled ? 'Rewarded Ads: ON' : 'Rewarded Ads: OFF'}
+                </button>
+              </div>
+            );
+          })()}
           {overview?.adminRole && !['super_admin', 'admin'].includes(overview.adminRole) && (
             <p className="muted" style={{ marginBottom: 12, fontSize: '0.86rem' }}>
               Settings modifications require <code>super_admin</code> or <code>admin</code> role (enforced server-side).
