@@ -2,37 +2,47 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { getAdminSupabase, isSupabaseConfigured, adminApi } from '@/lib/adminClient';
+import Icon from '@/components/Icon';
+import ShopManagerTab from '@/components/ShopManagerTab';
+import GiftsTab from '@/components/GiftsTab';
 
 const NAV_GROUPS = [
   {
     title: 'Command Center',
     items: [
-      { id: 'overview', label: 'Overview & Health', icon: '📊', desc: 'Live platform metrics, system health, and 1-click daily puzzle scheduling.' }
+      { id: 'overview', label: 'Overview & Health', icon: 'cat-all', desc: 'Live platform metrics, system health, and 1-click daily puzzle scheduling.' }
     ]
   },
   {
     title: 'Games & Content',
     items: [
-      { id: 'games', label: 'Games Manager', icon: '🎮', desc: 'Set any game Live, Under Maintenance, or Hidden, and manage Featured picks.' },
-      { id: 'puzzles', label: 'Daily Puzzles', icon: '📅', desc: 'Schedule custom daily puzzles or auto-fill the next 7 days automatically.' },
-      { id: 'content', label: 'Game Content Bank', icon: '🎬', desc: 'Add or edit Emoji Film, Dialogue, Song, Flag, and Country quiz entries.' },
-      { id: 'achievements', label: 'Achievements', icon: '🏅', desc: 'Create and manage player milestones and badge criteria.' }
+      { id: 'games', label: 'Games Manager', icon: 'nav-games', desc: 'Set any game Live, Under Maintenance, or Hidden, and manage Featured picks.' },
+      { id: 'puzzles', label: 'Daily Puzzles', icon: 'nav-daily', desc: 'Schedule custom daily puzzles or auto-fill the next 7 days automatically.' },
+      { id: 'content', label: 'Game Content Bank', icon: 'cat-movies', desc: 'Add or edit Emoji Film, Dialogue, Song, Flag, and Country quiz entries.' },
+      { id: 'achievements', label: 'Achievements', icon: 'task-win', desc: 'Create and manage player milestones and badge criteria.' }
+    ]
+  },
+  {
+    title: 'Shop & Promotions',
+    items: [
+      { id: 'shop', label: 'Shop Manager', icon: 'nav-shop', desc: 'Create or schedule shop items, sales, art uploads, and promo banners.' },
+      { id: 'gifts', label: 'Gifts', icon: 'ui-gift', desc: 'Give timed free items to players, cohorts, or everyone, and manage active trials.' }
     ]
   },
   {
     title: 'Players & Fair Play',
     items: [
-      { id: 'players', label: 'Players', icon: '👤', desc: 'View registered players, check stats, and ban or unban abusive accounts.' },
-      { id: 'leaderboards', label: 'Leaderboards', icon: '🏆', desc: 'Inspect top daily and all-time scores and remove suspicious entries.' },
-      { id: 'rooms', label: 'Live Rooms', icon: '👥', desc: 'Monitor active multiplayer rooms and clean up abandoned or stuck rooms.' },
-      { id: 'reports', label: 'Reports', icon: '🚩', desc: 'Review and resolve player bug or abuse reports.' }
+      { id: 'players', label: 'Players', icon: 'nav-multiplayer', desc: 'View registered players, check stats, send gifts, and ban or unban abusive accounts.' },
+      { id: 'leaderboards', label: 'Leaderboards', icon: 'nav-leaderboard', desc: 'Inspect top daily and all-time scores and remove suspicious entries.' },
+      { id: 'rooms', label: 'Live Rooms', icon: 'lobby-online', desc: 'Monitor active multiplayer rooms and clean up abandoned or stuck rooms.' },
+      { id: 'reports', label: 'Reports', icon: 'ui-resign', desc: 'Review and resolve player bug, shop, or contact support tickets.' }
     ]
   },
   {
     title: 'Platform & Security',
     items: [
-      { id: 'settings', label: 'Settings', icon: '⚙️', desc: 'Configure global platform flags, maintenance mode, and room limits.' },
-      { id: 'audit', label: 'Activity Log', icon: '🛡️', desc: 'Audit trail of administrative changes and moderation actions.' }
+      { id: 'settings', label: 'Settings', icon: 'ui-settings', desc: 'Configure global platform flags, maintenance mode, and room limits.' },
+      { id: 'audit', label: 'Activity Log', icon: 'menu-privacy', desc: 'Audit trail of administrative changes and moderation actions.' }
     ]
   }
 ];
@@ -93,6 +103,14 @@ export default function AdminDashboardPage() {
   const [gameCategory, setGameCategory] = useState('all');
   const [selectedSlugs, setSelectedSlugs] = useState([]);
   const [statusModal, setStatusModal] = useState(null); // { mode: 'single'|'bulk', game?, slugs?, status, message, until }
+  const [shopItems, setShopItems] = useState([]);
+  const [shopBanners, setShopBanners] = useState([]);
+  const [shopGrants, setShopGrants] = useState([]);
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [giftPrefillUser, setGiftPrefillUser] = useState('');
+  const [reportFilterStatus, setReportFilterStatus] = useState('');
+  const [reportFilterSource, setReportFilterSource] = useState('');
+  const [reportSearch, setReportSearch] = useState('');
   const [mpPauseStep, setMpPauseStep] = useState(0);
   const [contentForm, setContentForm] = useState({
     gameSlug: 'emoji-film',
@@ -136,7 +154,7 @@ export default function AdminDashboardPage() {
     try {
       const ov = await adminApi('/api/admin/overview', { token });
       setOverview(ov);
-      const [g, p, pl, r, st, lg, ct, ach, lb, rm] = await Promise.allSettled([
+      const [g, p, pl, r, st, lg, ct, ach, lb, rm, si, sb, sg] = await Promise.allSettled([
         adminApi('/api/admin/games', { token }),
         adminApi('/api/admin/puzzles', { token }),
         adminApi('/api/admin/players', { token }),
@@ -146,7 +164,10 @@ export default function AdminDashboardPage() {
         adminApi('/api/admin/content', { token }),
         adminApi('/api/admin/achievements', { token }),
         adminApi('/api/admin/leaderboards', { token }),
-        adminApi('/api/admin/rooms', { token })
+        adminApi('/api/admin/rooms', { token }),
+        adminApi('/api/admin/shop/items', { token }),
+        adminApi('/api/admin/shop/banners', { token }),
+        adminApi('/api/admin/shop/grants?active=1', { token })
       ]);
       if (g.status === 'fulfilled') setGames(g.value.games || []);
       if (p.status === 'fulfilled') setPuzzles(p.value.puzzles || []);
@@ -161,6 +182,9 @@ export default function AdminDashboardPage() {
         setRooms(rm.value.rooms || []);
         setQueuedPlayers(rm.value.queuedPlayers || 0);
       }
+      if (si.status === 'fulfilled') setShopItems(si.value.items || []);
+      if (sb.status === 'fulfilled') setShopBanners(sb.value.banners || []);
+      if (sg.status === 'fulfilled') setShopGrants(sg.value.grants || []);
     } catch (err) {
       setOverview(null);
       setErrorMsg(err.message);
@@ -748,8 +772,13 @@ export default function AdminDashboardPage() {
                     className={`admin-nav-btn${activeTab === item.id ? ' active' : ''}`}
                     onClick={() => setActiveTab(item.id)}
                   >
-                    <span aria-hidden="true">{item.icon}</span>
-                    <span>{item.label}</span>
+                    <Icon name={item.icon} size={18} alt="" />
+                    <span style={{ flex: 1, textAlign: 'left' }}>{item.label}</span>
+                    {item.id === 'reports' && reports.filter((r) => r.status === 'open').length > 0 && (
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '2px 7px', borderRadius: 99, background: '#FF2EA6', color: '#fff' }}>
+                        {reports.filter((r) => r.status === 'open').length}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -764,7 +793,10 @@ export default function AdminDashboardPage() {
             return (
               <div className="panel" style={{ marginBottom: 16, padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div>
-                  <h2 style={{ fontSize: '1.15rem' }}>{cur.icon} {cur.label}</h2>
+                  <h2 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Icon name={cur.icon} size={22} alt="" />
+                    <span>{cur.label}</span>
+                  </h2>
                   <p className="muted" style={{ margin: '3px 0 0', fontSize: '0.84rem' }}>{cur.desc}</p>
                 </div>
               </div>
@@ -780,7 +812,11 @@ export default function AdminDashboardPage() {
             <div className="panel"><div className="kpi-val">{overview?.metrics?.totalPlayers ?? '—'}</div><div className="kpi-label">Total Players</div></div>
             <div className="panel"><div className="kpi-val">{overview?.metrics?.resultsToday ?? '—'}</div><div className="kpi-label">Plays Today</div></div>
             <div className="panel"><div className="kpi-val">{overview?.metrics?.publishedPuzzlesToday ?? '—'}</div><div className="kpi-label">Today&apos;s Puzzles</div></div>
-            <div className="panel"><div className="kpi-val">{overview?.metrics?.openReports ?? '—'}</div><div className="kpi-label">Open Reports</div></div>
+            <div className="panel"><div className="kpi-val">{overview?.metrics?.openReports ?? reports.filter((r) => r.status === 'open').length}</div><div className="kpi-label">Open Reports</div></div>
+            <div className="panel"><div className="kpi-val" style={{ color: '#C5F36A' }}>{shopItems.filter((i) => i.status === 'live').length}</div><div className="kpi-label">Live Shop Items</div></div>
+            <div className="panel"><div className="kpi-val" style={{ color: '#00E5FF' }}>{shopGrants.length}</div><div className="kpi-label">Active Gifts</div></div>
+            <div className="panel"><div className="kpi-val" style={{ color: '#FDE047' }}>{shopGrants.filter((g) => new Date(g.expires_at).getTime() - Date.now() <= 86400000).length}</div><div className="kpi-label">Expiring &lt;24h</div></div>
+            <div className="panel"><div className="kpi-val">{shopBanners.filter((b) => b.status === 'live').length}</div><div className="kpi-label">Live Banners</div></div>
           </div>
           <div className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
             <div>
@@ -1156,43 +1192,142 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
+      {activeTab === 'shop' && (
+        <ShopManagerTab
+          items={shopItems}
+          banners={shopBanners}
+          token={session?.access_token}
+          adminApi={adminApi}
+          onReload={() => loadAll(session.access_token)}
+          onNotify={(msg, type) => (type === 'err' ? setErrorMsg(msg) : setStatusMsg(msg))}
+        />
+      )}
+
+      {activeTab === 'gifts' && (
+        <GiftsTab
+          items={shopItems}
+          grants={shopGrants}
+          players={players}
+          token={session?.access_token}
+          adminApi={adminApi}
+          onReload={() => loadAll(session.access_token)}
+          onNotify={(msg, type) => (type === 'err' ? setErrorMsg(msg) : setStatusMsg(msg))}
+          prefillUser={giftPrefillUser}
+        />
+      )}
+
       {activeTab === 'players' && (
-        <div className="panel table-wrap">
-          <table>
-            <thead><tr><th>Display Name</th><th>Username</th><th>Guest</th><th>Joined</th></tr></thead>
-            <tbody>
-              {players.map((pl) => (
-                <tr key={pl.id}>
-                  <td>{pl.display_name}</td>
-                  <td>{pl.username || '—'}</td>
-                  <td>{pl.is_guest ? 'Guest' : 'Linked'}</td>
-                  <td className="muted">{new Date(pl.created_at).toLocaleDateString('en-IN')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div style={{ display: 'grid', gap: 14 }}>
+          <div className="panel table-wrap">
+            <table>
+              <thead><tr><th>Display Name</th><th>Username</th><th>Guest</th><th>Joined</th><th>Actions</th></tr></thead>
+              <tbody>
+                {players.map((pl) => (
+                  <tr key={pl.id} onClick={() => setSelectedPlayer(pl)} style={{ cursor: 'pointer' }}>
+                    <td>{pl.display_name}</td>
+                    <td>{pl.username || '—'}</td>
+                    <td>{pl.is_guest ? 'Guest' : 'Linked'}</td>
+                    <td className="muted">{new Date(pl.created_at).toLocaleDateString('en-IN')}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setGiftPrefillUser(pl.username || pl.email || pl.id);
+                          setActiveTab('gifts');
+                        }}
+                      >
+                        Give Gift
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {selectedPlayer && (
+            <div className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <strong>{selectedPlayer.display_name}</strong> ({selectedPlayer.username || selectedPlayer.id})
+                <div className="muted" style={{ fontSize: '0.8rem' }}>
+                  Active gifts: {shopGrants.filter((g) => g.user_id === selectedPlayer.id).length}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setGiftPrefillUser(selectedPlayer.username || selectedPlayer.email || selectedPlayer.id);
+                    setActiveTab('gifts');
+                  }}
+                >
+                  Give a Gift
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSelectedPlayer(null)}>Close</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {activeTab === 'reports' && (
-        <div className="panel table-wrap">
-          <table>
-            <thead><tr><th>Type</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              {reports.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.target_type}</td>
-                  <td>{r.reason}</td>
-                  <td>{r.status}</td>
-                  <td>
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateReport(r.id, 'resolved')}>Resolve</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {activeTab === 'reports' && (() => {
+        const filteredReports = reports.filter((r) => {
+          if (reportFilterStatus && r.status !== reportFilterStatus) return false;
+          if (reportFilterSource && r.source !== reportFilterSource) return false;
+          if (reportSearch.trim()) {
+            const q = reportSearch.trim().toLowerCase();
+            if (!`${r.reason || ''} ${r.email || ''} ${r.game_slug || ''} ${r.page_url || ''}`.toLowerCase().includes(q)) return false;
+          }
+          return true;
+        });
+        return (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div className="panel" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <input className="input" style={{ maxWidth: 220 }} placeholder="Search reports..." value={reportSearch} onChange={(e) => setReportSearch(e.target.value)} />
+              <select className="input" style={{ maxWidth: 160 }} value={reportFilterStatus} onChange={(e) => setReportFilterStatus(e.target.value)}>
+                <option value="">All Statuses</option>
+                <option value="open">Open</option>
+                <option value="in_progress">In Progress</option>
+                <option value="resolved">Resolved</option>
+                <option value="dismissed">Dismissed</option>
+              </select>
+              <select className="input" style={{ maxWidth: 160 }} value={reportFilterSource} onChange={(e) => setReportFilterSource(e.target.value)}>
+                <option value="">All Sources</option>
+                <option value="footer">Footer</option>
+                <option value="contact">Contact</option>
+                <option value="game">In-Game</option>
+                <option value="shop">Shop</option>
+              </select>
+            </div>
+            <div className="panel table-wrap">
+              <table>
+                <thead><tr><th>Source / Type</th><th>Game / Page</th><th>Message</th><th>Email</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {filteredReports.map((r) => (
+                    <tr key={r.id}>
+                      <td><strong>{r.source || 'site'}</strong><div className="muted" style={{ fontSize: '0.75rem' }}>{r.target_type}</div></td>
+                      <td style={{ fontSize: '0.8rem' }}>{r.game_slug || r.games?.slug || '—'}<div className="muted" style={{ fontSize: '0.72rem' }}>{r.page_url || ''}</div></td>
+                      <td style={{ maxWidth: 320, whiteSpace: 'pre-wrap' }}>{r.reason}</td>
+                      <td style={{ fontSize: '0.8rem' }}>
+                        {r.email ? <a href={`mailto:${r.email}?subject=${encodeURIComponent(`TRENDPLAY Support #${r.id}`)}`}>{r.email}</a> : '—'}
+                      </td>
+                      <td>{r.status}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn btn-secondary btn-sm" onClick={() => updateReport(r.id, 'in_progress')}>In Progress</button>
+                          <button type="button" className="btn btn-primary btn-sm" onClick={() => updateReport(r.id, 'resolved')}>Resolve</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {activeTab === 'settings' && (
         <div className="panel table-wrap">

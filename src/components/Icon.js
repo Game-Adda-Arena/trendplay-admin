@@ -1,0 +1,53 @@
+'use client';
+
+import { useState } from 'react';
+
+const ICON_MAP = {
+  'cat-all': { path: 'categories/cat-all', emoji: '📊' },
+  'nav-games': { path: 'nav/nav-games', emoji: '🎮' },
+  'nav-daily': { path: 'nav/nav-daily', emoji: '📅' },
+  'cat-movies': { path: 'categories/cat-movies', emoji: '🎬' },
+  'task-win': { path: 'tasks/task-win', emoji: '🏅' },
+  'nav-multiplayer': { path: 'nav/nav-multiplayer', emoji: '👤' },
+  'nav-leaderboard': { path: 'nav/nav-leaderboard', emoji: '🏆' },
+  'lobby-online': { path: 'lobby/lobby-online', emoji: '👥' },
+  'ui-resign': { path: 'ui/ui-resign', emoji: '🚩' },
+  'ui-settings': { path: 'ui/ui-settings', emoji: '⚙️' },
+  'menu-privacy': { path: 'menu/menu-privacy', emoji: '🛡️' },
+  'nav-shop': { path: 'nav/nav-shop', emoji: '🛒' },
+  'ui-gift': { path: 'ui/ui-gift', emoji: '🎁' },
+  'ui-coin': { path: 'ui/ui-coin', emoji: '🪙' },
+  'ui-streak': { path: 'ui/ui-streak', emoji: '🔥' },
+  'task-lock': { path: 'tasks/task-lock', emoji: '🔒' }
+};
+
+export default function Icon({ name, size = 20, alt = '', className = '', style }) {
+  const [failed, setFailed] = useState(false);
+  const entry = ICON_MAP[name];
+  if (!entry || failed) {
+    return (
+      <span
+        className={className}
+        aria-hidden={alt === '' ? 'true' : undefined}
+        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: size, height: size, fontSize: Math.round(size * 0.8), lineHeight: 1, ...style }}
+      >
+        {entry?.emoji || '•'}
+      </span>
+    );
+  }
+  const px = size <= 48 ? 96 : 192;
+  return (
+    <img
+      src={`/artwork/${entry.path}-${px}.webp`}
+      alt={alt}
+      aria-hidden={alt === '' ? 'true' : undefined}
+      width={size}
+      height={size}
+      draggable={false}
+      loading="lazy"
+      className={className}
+      style={{ width: size, height: size, objectFit: 'cover', borderRadius: '20%', display: 'inline-block', flexShrink: 0, ...style }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
