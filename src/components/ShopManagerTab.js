@@ -162,10 +162,10 @@ export default function ShopManagerTab({ items, banners, token, adminApi, onRelo
     <div style={{ display: 'grid', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className={`admin-btn ${subTab === 'items' ? 'primary' : ''}`} onClick={() => setSubTab('items')}>
+          <button type="button" className={`btn btn-sm ${subTab === 'items' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setSubTab('items')}>
             Items ({items?.length || 0})
           </button>
-          <button type="button" className={`admin-btn ${subTab === 'banners' ? 'primary' : ''}`} onClick={() => setSubTab('banners')}>
+          <button type="button" className={`btn btn-sm ${subTab === 'banners' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setSubTab('banners')}>
             Banners ({banners?.length || 0})
           </button>
         </div>

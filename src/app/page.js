@@ -1436,7 +1436,7 @@ export default function AdminDashboardPage() {
                       <code>{s.key}</code>
                       {s.description && <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>{s.description}</div>}
                     </td>
-                    <td>
+                    <td style={{ maxWidth: 320, wordBreak: 'break-word' }}>
                       {isEditing ? (
                         <input
                           className="input"
@@ -1444,10 +1444,36 @@ export default function AdminDashboardPage() {
                           onChange={(e) => setEditingSettingValue(e.target.value)}
                           aria-label={`Edit ${s.key}`}
                           disabled={savingSetting}
-                          style={{ minWidth: 180 }}
+                          style={{ width: '100%', minWidth: 160 }}
                         />
+                      ) : typeof s.value === 'boolean' ? (
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${s.value ? 'btn-primary' : 'btn-secondary'}`}
+                          disabled={!canEdit || savingSetting}
+                          onClick={async () => {
+                            try {
+                              setSavingSetting(true);
+                              await adminApi('/api/admin/settings', {
+                                token: session.access_token,
+                                method: 'PATCH',
+                                body: { key: s.key, value: !s.value }
+                              });
+                              setStatusMsg(`Updated ${s.key} to ${!s.value}`);
+                              await loadAll(session.access_token);
+                            } catch (err) {
+                              setErrorMsg(err.message);
+                            } finally {
+                              setSavingSetting(false);
+                            }
+                          }}
+                        >
+                          {s.value ? 'ON (true)' : 'OFF (false)'}
+                        </button>
                       ) : (
-                        <code>{JSON.stringify(s.value)}</code>
+                        <code style={{ display: 'block', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.78rem' }}>
+                          {JSON.stringify(s.value)}
+                        </code>
                       )}
                     </td>
                     <td>{s.is_public ? 'Yes' : 'Private'}</td>
