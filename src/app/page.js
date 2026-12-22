@@ -19,6 +19,7 @@ const NAV_GROUPS = [
       { id: 'games', label: 'Games Manager', icon: 'nav-games', desc: 'Set any game Live, Under Maintenance, or Hidden, and manage Featured picks.' },
       { id: 'puzzles', label: 'Daily Puzzles', icon: 'nav-daily', desc: 'Schedule custom daily puzzles or auto-fill the next 7 days automatically.' },
       { id: 'content', label: 'Game Content Bank', icon: 'cat-movies', desc: 'Add or edit Emoji Film, Dialogue, Song, Flag, and Country quiz entries.' },
+      { id: 'dictionary', label: 'Custom Words', icon: 'cat-word', desc: 'Review and remove auto-added player or dictionary words.' },
       { id: 'achievements', label: 'Achievements', icon: 'task-win', desc: 'Create and manage player milestones and badge criteria.' }
     ]
   },
@@ -111,6 +112,9 @@ export default function AdminDashboardPage() {
   const [reportFilterStatus, setReportFilterStatus] = useState('');
   const [reportFilterSource, setReportFilterSource] = useState('');
   const [reportSearch, setReportSearch] = useState('');
+  const [customWords, setCustomWords] = useState([]);
+  const [dictFilterSource, setDictFilterSource] = useState('');
+  const [dictSearch, setDictSearch] = useState('');
   const [mpPauseStep, setMpPauseStep] = useState(0);
   const [contentForm, setContentForm] = useState({
     gameSlug: 'emoji-film',
@@ -154,7 +158,7 @@ export default function AdminDashboardPage() {
     try {
       const ov = await adminApi('/api/admin/overview', { token });
       setOverview(ov);
-      const [g, p, pl, r, st, lg, ct, ach, lb, rm, si, sb, sg] = await Promise.allSettled([
+      const [g, p, pl, r, st, lg, ct, ach, lb, rm, si, sb, sg, dw] = await Promise.allSettled([
         adminApi('/api/admin/games', { token }),
         adminApi('/api/admin/puzzles', { token }),
         adminApi('/api/admin/players', { token }),
@@ -167,7 +171,8 @@ export default function AdminDashboardPage() {
         adminApi('/api/admin/rooms', { token }),
         adminApi('/api/admin/shop/items', { token }),
         adminApi('/api/admin/shop/banners', { token }),
-        adminApi('/api/admin/shop/grants?active=1', { token })
+        adminApi('/api/admin/shop/grants?active=1', { token }),
+        adminApi('/api/admin/dictionary', { token })
       ]);
       if (g.status === 'fulfilled') setGames(g.value.games || []);
       if (p.status === 'fulfilled') setPuzzles(p.value.puzzles || []);
@@ -186,6 +191,7 @@ export default function AdminDashboardPage() {
       else setErrorMsg((prev) => prev || `Shop API unavailable: ${si.reason?.message || 'deploy or restart backend'}`);
       if (sb.status === 'fulfilled') setShopBanners(sb.value.banners || []);
       if (sg.status === 'fulfilled') setShopGrants(sg.value.grants || []);
+      if (dw.status === 'fulfilled') setCustomWords(dw.value.words || []);
     } catch (err) {
       setOverview(null);
       setErrorMsg(err.message);
@@ -1272,6 +1278,78 @@ export default function AdminDashboardPage() {
           )}
         </div>
       )}
+
+      {activeTab === 'dictionary' && (() => {
+        const filteredWords = customWords.filter((w) => {
+          if (dictFilterSource && w.source !== dictFilterSource) return false;
+          if (dictSearch.trim() && !String(w.word || '').includes(dictSearch.trim().toUpperCase())) return false;
+          return true;
+        });
+        return (
+          <div className="panel">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Custom Dictionary Words ({filteredWords.length})</h2>
+                <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.82rem' }}>
+                  Auto-added words from players, Datamuse, and DictionaryAPI. Delete any invalid words below.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <select className="input" style={{ width: 'auto' }} value={dictFilterSource} onChange={(e) => setDictFilterSource(e.target.value)}>
+                  <option value="">All Sources</option>
+                  <option value="player_submitted">player_submitted</option>
+                  <option value="datamuse">datamuse</option>
+                  <option value="dictionaryapi">dictionaryapi</option>
+                </select>
+                <input
+                  className="input"
+                  style={{ width: 170 }}
+                  placeholder="Search word..."
+                  value={dictSearch}
+                  onChange={(e) => setDictSearch(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Word</th><th>Length</th><th>Source</th><th>Added</th><th /></tr>
+                </thead>
+                <tbody>
+                  {filteredWords.map((w) => (
+                    <tr key={w.word}>
+                      <td><strong>{w.word}</strong></td>
+                      <td>{w.word_length}</td>
+                      <td><span className="pill">{w.source}</span></td>
+                      <td className="muted" style={{ fontSize: '0.8rem' }}>{w.created_at ? new Date(w.created_at).toLocaleString() : '—'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ color: '#FB7185', borderColor: 'rgba(251,113,133,0.45)' }}
+                          onClick={async () => {
+                            try {
+                              await adminApi(`/api/admin/dictionary/${encodeURIComponent(w.word)}`, { token: session?.access_token, method: 'DELETE' });
+                              setCustomWords((prev) => prev.filter((item) => item.word !== w.word));
+                            } catch (err) {
+                              setErrorMsg(err.message);
+                            }
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredWords.length === 0 && (
+                    <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No custom words found.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {activeTab === 'reports' && (() => {
         const filteredReports = reports.filter((r) => {
