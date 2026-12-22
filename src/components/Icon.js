@@ -7,6 +7,8 @@ const ICON_MAP = {
   'nav-games': { path: 'nav/nav-games', emoji: '🎮' },
   'nav-daily': { path: 'nav/nav-daily', emoji: '📅' },
   'cat-movies': { path: 'categories/cat-movies', emoji: '🎬' },
+  'cat-word': { path: 'categories/cat-word', emoji: '🔤' },
+  'menu-blog': { path: 'menu/menu-blog', emoji: '📝' },
   'task-win': { path: 'tasks/task-win', emoji: '🏅' },
   'nav-multiplayer': { path: 'nav/nav-multiplayer', emoji: '👤' },
   'nav-leaderboard': { path: 'nav/nav-leaderboard', emoji: '🏆' },
