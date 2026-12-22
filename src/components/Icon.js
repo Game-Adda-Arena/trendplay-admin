@@ -20,6 +20,8 @@ const ICON_MAP = {
   'nav-shop': { path: 'nav/nav-shop', emoji: '🛒' },
   'ui-gift': { path: 'ui/ui-gift', emoji: '🎁' },
   'ui-coin': { path: 'ui/ui-coin', emoji: '🪙' },
+  'ui-trophy': { path: 'ui/ui-trophy', emoji: '🏆' },
+  'ach-room-champion': { path: 'achievements/ach-room-champion', emoji: '👑' },
   'ui-streak': { path: 'ui/ui-streak', emoji: '🔥' },
   'task-lock': { path: 'tasks/task-lock', emoji: '🔒' }
 };
@@ -41,7 +43,7 @@ export default function Icon({ name, size = 20, alt = '', className = '', style 
   const px = size <= 48 ? 96 : 192;
   return (
     <img
-      src={`/artwork/${entry.path}-${px}.webp`}
+      src={entry.path.startsWith('http') ? entry.path : `/artwork/${entry.path}-${px}.webp`}
       alt={alt}
       aria-hidden={alt === '' ? 'true' : undefined}
       width={size}

@@ -149,6 +149,7 @@ export default function AdminDashboardPage() {
   });
   const [achSubTab, setAchSubTab] = useState('list'); // 'list' | 'form'
   const [showAchCodes, setShowAchCodes] = useState(false);
+  const [achUploading, setAchUploading] = useState(false);
   const [puzzleForm, setPuzzleForm] = useState(() => ({
     gameSlug: 'shabd-guess',
     puzzleDate: getIstToday(),
@@ -1217,8 +1218,8 @@ export default function AdminDashboardPage() {
                   {achForm.id ? `Edit: ${achForm.title}` : 'Create New Achievement'}
                 </h2>
                 <div>
-                  <div className="muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>Choose Badge Icon</div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>Choose Badge Icon or Upload Custom Art</div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
                     {ACH_ICONS.map((ic) => {
                       const active = resolveAchIcon(achForm.iconKey) === ic.key;
                       return (
@@ -1245,6 +1246,42 @@ export default function AdminDashboardPage() {
                         </button>
                       );
                     })}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+                      {achUploading ? 'Uploading…' : 'Upload Custom Badge Image'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        hidden
+                        disabled={achUploading}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setAchUploading(true);
+                          try {
+                            const idSlug = (achForm.code || achForm.title || `ach-${Date.now()}`).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+                            const res = await adminApi('/api/admin/shop/upload-url', {
+                              token: session.access_token,
+                              method: 'POST',
+                              body: { kind: 'item', itemId: `ach-${idSlug}`, contentType: file.type, size: file.size }
+                            });
+                            if (res?.signedUrl) {
+                              await fetch(res.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type }, body: file });
+                              setAchForm((prev) => ({ ...prev, iconKey: res.imageUrl || res.path || prev.iconKey }));
+                              setStatusMsg('Badge image uploaded!');
+                            }
+                          } catch (err) {
+                            setErrorMsg(err.message);
+                          } finally {
+                            setAchUploading(false);
+                          }
+                        }}
+                      />
+                    </label>
+                    {/^https?:\/\//.test(achForm.iconKey) && (
+                      <img src={achForm.iconKey} alt="Uploaded badge" width="32" height="32" style={{ borderRadius: 8, objectFit: 'cover' }} />
+                    )}
                   </div>
                 </div>
                 <label style={{ display: 'grid', gap: 4, fontSize: '0.8rem' }}>
@@ -1288,7 +1325,11 @@ export default function AdminDashboardPage() {
                         <tr key={a.id}>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <Icon name={resolveAchIcon(a.icon_key)} size={32} alt="" />
+                              {/^https?:\/\//.test(a.icon_key || '') ? (
+                                <img src={a.icon_key} alt="" width="32" height="32" style={{ borderRadius: 8, objectFit: 'cover' }} />
+                              ) : (
+                                <Icon name={resolveAchIcon(a.icon_key)} size={32} alt="" />
+                              )}
                               <div>
                                 <strong>{a.title}</strong>
                                 <div className="muted" style={{ fontSize: '0.78rem' }}>{a.description}</div>
