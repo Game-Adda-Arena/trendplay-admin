@@ -1175,6 +1175,12 @@ export default function AdminDashboardPage() {
 
       {activeTab === 'achievements' && (() => {
         const ACH_ICONS = [
+          { key: 'ach-first-blood', label: 'First Blood' },
+          { key: 'ach-on-fire', label: 'On Fire' },
+          { key: 'ach-trigger-discipline', label: 'Trigger' },
+          { key: 'ach-room-champion', label: 'Champion' },
+          { key: 'ach-unstoppable', label: 'Unstoppable' },
+          { key: 'ach-arena-specialist', label: 'Specialist' },
           { key: 'ui-trophy', label: 'Trophy' },
           { key: 'ui-streak', label: 'Streak' },
           { key: 'task-win', label: 'Medal' },
@@ -1185,15 +1191,18 @@ export default function AdminDashboardPage() {
           { key: 'cat-trending', label: 'Trending' }
         ];
         const resolveAchIcon = (k) => {
-          if (!k) return 'ui-trophy';
+          if (!k) return 'ach-first-blood';
           if (ACH_ICONS.some((i) => i.key === k)) return k;
-          if (/streak|fire/i.test(k)) return 'ui-streak';
-          if (/multi|room|friend/i.test(k)) return 'lobby-online';
+          if (/streak_7|unstoppable/i.test(k)) return 'ach-unstoppable';
+          if (/streak|fire/i.test(k)) return 'ach-on-fire';
+          if (/reflex|trigger|bolt|fast/i.test(k)) return 'ach-trigger-discipline';
+          if (/multi|room|friend|champion/i.test(k)) return 'ach-room-champion';
+          if (/specialist|category|explorer/i.test(k)) return 'ach-arena-specialist';
+          if (/first|victory|blood/i.test(k)) return 'ach-first-blood';
           if (/coin/i.test(k)) return 'ui-coin';
           if (/gift/i.test(k)) return 'ui-gift';
           if (/daily/i.test(k)) return 'nav-daily';
-          if (/bolt|fast|reflex/i.test(k)) return 'cat-trending';
-          return 'ui-trophy';
+          return 'ach-first-blood';
         };
         return (
           <div style={{ display: 'grid', gap: 14 }}>

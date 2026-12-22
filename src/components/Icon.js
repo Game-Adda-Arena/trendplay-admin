@@ -21,7 +21,12 @@ const ICON_MAP = {
   'ui-gift': { path: 'ui/ui-gift', emoji: '🎁' },
   'ui-coin': { path: 'ui/ui-coin', emoji: '🪙' },
   'ui-trophy': { path: 'ui/ui-trophy', emoji: '🏆' },
-  'ach-room-champion': { path: 'achievements/ach-room-champion', emoji: '👑' },
+  'ach-first-blood': { path: 'achievements/ach-first-blood', emoji: '⚔️' },
+  'ach-on-fire': { path: 'achievements/ach-on-fire', emoji: '🔥' },
+  'ach-trigger-discipline': { path: 'achievements/ach-trigger-discipline', emoji: '⚡' },
+  'ach-room-champion': { path: 'achievements/ach-room-champion', emoji: '🏆' },
+  'ach-unstoppable': { path: 'achievements/ach-unstoppable', emoji: '🦅' },
+  'ach-arena-specialist': { path: 'achievements/ach-arena-specialist', emoji: '💎' },
   'ui-streak': { path: 'ui/ui-streak', emoji: '🔥' },
   'task-lock': { path: 'tasks/task-lock', emoji: '🔒' }
 };
