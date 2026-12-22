@@ -18,16 +18,21 @@ export default function ShopManagerTab({ items, banners, token, adminApi, onRelo
   const [subTab, setSubTab] = useState('items');
   const [catFilter, setCatFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
   const [isNew, setIsNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bannerForm, setBannerForm] = useState(null);
 
+  const PAGE_SIZE = 10;
   const filteredItems = (items || []).filter((it) => {
     if (catFilter && it.category !== catFilter) return false;
     if (statusFilter && it.status !== statusFilter) return false;
     return true;
   });
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedItems = filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   function openNewItem(template = null) {
     const now = new Date();
@@ -220,8 +225,16 @@ export default function ShopManagerTab({ items, banners, token, adminApi, onRelo
                 </tr>
               </thead>
               <tbody>
-                {filteredItems.map((it) => {
-                  const thumb = it.imageUrl || (it.category === 'cardback' ? `/artwork/shop/${it.id}.webp` : `/artwork/shop/${it.id}.jpg`);
+                {pagedItems.map((it) => {
+                  const thumb =
+                    it.imageUrl ||
+                    (it.category === 'avatar'
+                      ? `/artwork/avatars/${it.id}-96.webp`
+                      : it.category === 'cardback'
+                        ? `/artwork/shop/${it.id}.webp`
+                        : it.category === 'hint' && !['hint-shabd-guess', 'hint-lock-code', 'hint-emoji-film'].includes(it.id)
+                          ? '/artwork/ui/ui-hint-96.webp'
+                          : `/artwork/shop/${it.id}.jpg`);
                   return (
                   <tr key={it.id}>
                     <td>
@@ -289,6 +302,24 @@ export default function ShopManagerTab({ items, banners, token, adminApi, onRelo
                 })}
               </tbody>
             </table>
+            {filteredItems.length > PAGE_SIZE && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, flexWrap: 'wrap', gap: 10 }}>
+                <span className="muted" style={{ fontSize: '0.82rem' }}>
+                  Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredItems.length)} of {filteredItems.length} items
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                    ← Prev
+                  </button>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>
+                    Page {safePage} of {totalPages}
+                  </span>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                    Next →
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}

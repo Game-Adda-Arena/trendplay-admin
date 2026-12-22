@@ -115,6 +115,7 @@ export default function AdminDashboardPage() {
   const [reportSearch, setReportSearch] = useState('');
   const [customWords, setCustomWords] = useState([]);
   const [showTechKeys, setShowTechKeys] = useState(false);
+  const [confirmModal, setConfirmModal] = useState(null);
   const [dictFilterSource, setDictFilterSource] = useState('');
   const [dictSearch, setDictSearch] = useState('');
   const [blogPosts, setBlogPosts] = useState([]);
@@ -488,19 +489,23 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function deleteContent(item) {
-    if (!window.confirm(`Delete content item "${item.title}" permanently?`)) return;
-    setErrorMsg('');
-    try {
-      await adminApi(`/api/admin/content?id=${item.id}`, {
-        token: session.access_token,
-        method: 'DELETE'
-      });
-      setStatusMsg(`Content "${item.title}" deleted & audit-logged.`);
-      await loadAll(session.access_token);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
+  function deleteContent(item) {
+    setConfirmModal({
+      title: 'Delete Content Item',
+      message: `Delete content item "${item.title}" permanently?`,
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        setErrorMsg('');
+        try {
+          await adminApi(`/api/admin/content?id=${item.id}`, { token: session.access_token, method: 'DELETE' });
+          setStatusMsg(`Content "${item.title}" deleted & audit-logged.`);
+          await loadAll(session.access_token);
+        } catch (err) {
+          setErrorMsg(err.message);
+        }
+      }
+    });
   }
 
   async function createAchievement(e) {
@@ -542,82 +547,108 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function deleteAchievement(ach) {
-    if (!window.confirm(`Delete achievement "${ach.title}" (${ach.code}) permanently?`)) return;
-    setErrorMsg('');
-    try {
-      await adminApi(`/api/admin/achievements?id=${ach.id}`, {
-        token: session.access_token,
-        method: 'DELETE'
-      });
-      setStatusMsg(`Achievement "${ach.code}" deleted & audit-logged.`);
-      await loadAll(session.access_token);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
+  function deleteAchievement(ach) {
+    setConfirmModal({
+      title: 'Delete Achievement',
+      message: `Delete achievement "${ach.title}" (${ach.code}) permanently?`,
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        setErrorMsg('');
+        try {
+          await adminApi(`/api/admin/achievements?id=${ach.id}`, { token: session.access_token, method: 'DELETE' });
+          setStatusMsg(`Achievement "${ach.code}" deleted & audit-logged.`);
+          await loadAll(session.access_token);
+        } catch (err) {
+          setErrorMsg(err.message);
+        }
+      }
+    });
   }
 
-  async function toggleResultVerified(entry) {
+  function toggleResultVerified(entry) {
     const actionLabel = entry.verified_server ? 'Invalidate (remove from verified leaderboards)' : 'Restore verification for';
-    if (!window.confirm(`${actionLabel} score ${entry.score} by ${entry.profiles?.display_name || 'Player'}?`)) return;
-    setErrorMsg('');
-    try {
-      await adminApi('/api/admin/leaderboards', {
-        token: session.access_token,
-        method: 'PATCH',
-        body: { id: entry.id, verified_server: !entry.verified_server }
-      });
-      setStatusMsg(`Leaderboard entry ${!entry.verified_server ? 'verified' : 'invalidated'} & audit-logged.`);
-      await loadAll(session.access_token);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
+    setConfirmModal({
+      title: entry.verified_server ? 'Invalidate Score' : 'Restore Verification',
+      message: `${actionLabel} score ${entry.score} by ${entry.profiles?.display_name || 'Player'}?`,
+      confirmLabel: entry.verified_server ? 'Invalidate' : 'Restore',
+      danger: Boolean(entry.verified_server),
+      onConfirm: async () => {
+        setErrorMsg('');
+        try {
+          await adminApi('/api/admin/leaderboards', {
+            token: session.access_token,
+            method: 'PATCH',
+            body: { id: entry.id, verified_server: !entry.verified_server }
+          });
+          setStatusMsg(`Leaderboard entry ${!entry.verified_server ? 'verified' : 'invalidated'} & audit-logged.`);
+          await loadAll(session.access_token);
+        } catch (err) {
+          setErrorMsg(err.message);
+        }
+      }
+    });
   }
 
-  async function deleteLeaderboardResult(entry) {
-    if (!window.confirm(`Permanently delete result (${entry.games?.title || 'Game'} · Score ${entry.score})?`)) return;
-    setErrorMsg('');
-    try {
-      await adminApi(`/api/admin/leaderboards?id=${entry.id}`, {
-        token: session.access_token,
-        method: 'DELETE'
-      });
-      setStatusMsg('Leaderboard entry deleted & audit-logged.');
-      await loadAll(session.access_token);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
+  function deleteLeaderboardResult(entry) {
+    setConfirmModal({
+      title: 'Delete Leaderboard Result',
+      message: `Permanently delete result (${entry.games?.title || 'Game'} · Score ${entry.score})?`,
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        setErrorMsg('');
+        try {
+          await adminApi(`/api/admin/leaderboards?id=${entry.id}`, { token: session.access_token, method: 'DELETE' });
+          setStatusMsg('Leaderboard entry deleted & audit-logged.');
+          await loadAll(session.access_token);
+        } catch (err) {
+          setErrorMsg(err.message);
+        }
+      }
+    });
   }
 
-  async function cancelRoom(room) {
-    if (!window.confirm(`Force-cancel room ${room.room_code} (${room.status})?`)) return;
-    setErrorMsg('');
-    try {
-      await adminApi('/api/admin/rooms', {
-        token: session.access_token,
-        method: 'PATCH',
-        body: { id: room.id, reason: 'Admin cancelled via console' }
-      });
-      setStatusMsg(`Room ${room.room_code} cancelled & audit-logged.`);
-      await loadAll(session.access_token);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
+  function cancelRoom(room) {
+    setConfirmModal({
+      title: 'Force-Cancel Room',
+      message: `Force-cancel room ${room.room_code} (${room.status})?`,
+      confirmLabel: 'Force Cancel',
+      danger: true,
+      onConfirm: async () => {
+        setErrorMsg('');
+        try {
+          await adminApi('/api/admin/rooms', {
+            token: session.access_token,
+            method: 'PATCH',
+            body: { id: room.id, reason: 'Admin cancelled via console' }
+          });
+          setStatusMsg(`Room ${room.room_code} cancelled & audit-logged.`);
+          await loadAll(session.access_token);
+        } catch (err) {
+          setErrorMsg(err.message);
+        }
+      }
+    });
   }
 
-  async function cleanupRooms() {
-    if (!window.confirm('Expire all abandoned rooms and stale matchmaking queue entries?')) return;
-    setErrorMsg('');
-    try {
-      const res = await adminApi('/api/admin/rooms', {
-        token: session.access_token,
-        method: 'POST'
-      });
-      setStatusMsg(`Cleanup complete: ${res.cleaned?.expired_rooms ?? 0} rooms, ${res.cleaned?.expired_queue ?? 0} queue entries expired.`);
-      await loadAll(session.access_token);
-    } catch (err) {
-      setErrorMsg(err.message);
-    }
+  function cleanupRooms() {
+    setConfirmModal({
+      title: 'Expire Abandoned Rooms',
+      message: 'Expire all abandoned rooms and stale matchmaking queue entries?',
+      confirmLabel: 'Expire All',
+      danger: false,
+      onConfirm: async () => {
+        setErrorMsg('');
+        try {
+          const res = await adminApi('/api/admin/rooms', { token: session.access_token, method: 'POST' });
+          setStatusMsg(`Cleanup complete: ${res.cleaned?.expired_rooms ?? 0} rooms, ${res.cleaned?.expired_queue ?? 0} queue entries expired.`);
+          await loadAll(session.access_token);
+        } catch (err) {
+          setErrorMsg(err.message);
+        }
+      }
+    });
   }
 
   if (!session) {
@@ -1766,6 +1797,49 @@ export default function AdminDashboardPage() {
       )}
         </div>
       </div>
+
+      {confirmModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 90,
+            background: 'rgba(6, 5, 10, 0.78)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16
+          }}
+          onClick={() => setConfirmModal(null)}
+        >
+          <div
+            className="panel"
+            style={{ width: '100%', maxWidth: 420, padding: 20, border: '1px solid rgba(255, 46, 166, 0.45)', boxShadow: '0 24px 64px rgba(0,0,0,0.75)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 8px', fontSize: '1.08rem' }}>{confirmModal.title}</h3>
+            <p className="muted" style={{ margin: '0 0 18px', fontSize: '0.88rem', lineHeight: 1.5 }}>{confirmModal.message}</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConfirmModal(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={confirmModal.danger ? { background: '#E11D48', borderColor: '#FB7185' } : undefined}
+                onClick={async () => {
+                  const fn = confirmModal.onConfirm;
+                  setConfirmModal(null);
+                  if (fn) await fn();
+                }}
+              >
+                {confirmModal.confirmLabel || 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
