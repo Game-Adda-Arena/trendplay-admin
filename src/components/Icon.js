@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 const ICON_MAP = {
   'cat-all': { path: 'categories/cat-all', emoji: '📊' },
+  'cat-trending': { path: 'categories/cat-trending', emoji: '🔥' },
   'nav-games': { path: 'nav/nav-games', emoji: '🎮' },
   'nav-daily': { path: 'nav/nav-daily', emoji: '📅' },
   'cat-movies': { path: 'categories/cat-movies', emoji: '🎬' },

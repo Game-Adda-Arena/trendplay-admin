@@ -140,12 +140,15 @@ export default function AdminDashboardPage() {
     isActive: true
   });
   const [achForm, setAchForm] = useState({
+    id: '',
     code: '',
     title: '',
     description: '',
-    iconKey: 'trophy',
+    iconKey: 'ui-trophy',
     points: 100
   });
+  const [achSubTab, setAchSubTab] = useState('list'); // 'list' | 'form'
+  const [showAchCodes, setShowAchCodes] = useState(false);
   const [puzzleForm, setPuzzleForm] = useState(() => ({
     gameSlug: 'shabd-guess',
     puzzleDate: getIstToday(),
@@ -512,20 +515,42 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     setStatusMsg('');
     setErrorMsg('');
+    const autoCode = (achForm.code || achForm.title)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48) || `ach_${Date.now().toString(36)}`;
     try {
-      await adminApi('/api/admin/achievements', {
-        token: session.access_token,
-        method: 'POST',
-        body: {
-          code: achForm.code.trim(),
-          title: achForm.title.trim(),
-          description: achForm.description.trim(),
-          iconKey: achForm.iconKey.trim() || 'trophy',
-          points: Number(achForm.points) || 50
-        }
-      });
-      setAchForm({ code: '', title: '', description: '', iconKey: 'trophy', points: 100 });
-      setStatusMsg('Achievement created & audit-logged.');
+      if (achForm.id) {
+        await adminApi('/api/admin/achievements', {
+          token: session.access_token,
+          method: 'PATCH',
+          body: {
+            id: achForm.id,
+            title: achForm.title.trim(),
+            description: achForm.description.trim(),
+            icon_key: achForm.iconKey.trim() || 'ui-trophy',
+            points: Number(achForm.points) || 50
+          }
+        });
+        setStatusMsg(`Achievement "${achForm.title}" updated & audit-logged.`);
+      } else {
+        await adminApi('/api/admin/achievements', {
+          token: session.access_token,
+          method: 'POST',
+          body: {
+            code: autoCode,
+            title: achForm.title.trim(),
+            description: achForm.description.trim(),
+            iconKey: achForm.iconKey.trim() || 'ui-trophy',
+            points: Number(achForm.points) || 50
+          }
+        });
+        setStatusMsg('Achievement created & audit-logged.');
+      }
+      setAchForm({ id: '', code: '', title: '', description: '', iconKey: 'ui-trophy', points: 100 });
+      setAchSubTab('list');
       await loadAll(session.access_token);
     } catch (err) {
       setErrorMsg(err.message);
@@ -1134,46 +1159,186 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {activeTab === 'achievements' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-          <form onSubmit={createAchievement} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ fontSize: '1.2rem' }}>Create Achievement</h2>
-            <input className="input" value={achForm.code} onChange={(e) => setAchForm({ ...achForm, code: e.target.value })} placeholder="Code (lowercase_snake)" required />
-            <input className="input" value={achForm.title} onChange={(e) => setAchForm({ ...achForm, title: e.target.value })} placeholder="Title" required />
-            <input className="input" value={achForm.description} onChange={(e) => setAchForm({ ...achForm, description: e.target.value })} placeholder="Description" required />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" value={achForm.iconKey} onChange={(e) => setAchForm({ ...achForm, iconKey: e.target.value })} placeholder="Icon key" />
-              <input className="input" type="number" min={0} max={5000} value={achForm.points} onChange={(e) => setAchForm({ ...achForm, points: e.target.value })} placeholder="Points" />
+      {activeTab === 'achievements' && (() => {
+        const ACH_ICONS = [
+          { key: 'ui-trophy', label: 'Trophy' },
+          { key: 'ui-streak', label: 'Streak' },
+          { key: 'task-win', label: 'Medal' },
+          { key: 'lobby-online', label: 'Multiplayer' },
+          { key: 'ui-coin', label: 'Coins' },
+          { key: 'ui-gift', label: 'Gift' },
+          { key: 'nav-daily', label: 'Daily' },
+          { key: 'cat-trending', label: 'Trending' }
+        ];
+        const resolveAchIcon = (k) => {
+          if (!k) return 'ui-trophy';
+          if (ACH_ICONS.some((i) => i.key === k)) return k;
+          if (/streak|fire/i.test(k)) return 'ui-streak';
+          if (/multi|room|friend/i.test(k)) return 'lobby-online';
+          if (/coin/i.test(k)) return 'ui-coin';
+          if (/gift/i.test(k)) return 'ui-gift';
+          if (/daily/i.test(k)) return 'nav-daily';
+          if (/bolt|fast|reflex/i.test(k)) return 'cat-trending';
+          return 'ui-trophy';
+        };
+        return (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${achSubTab === 'list' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setAchSubTab('list')}
+                >
+                  Manage &amp; Edit ({achievements.length})
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${achSubTab === 'form' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => {
+                    setAchForm({ id: '', code: '', title: '', description: '', iconKey: 'ui-trophy', points: 100 });
+                    setAchSubTab('form');
+                  }}
+                >
+                  {achForm.id ? 'Edit Achievement' : '+ Create Achievement'}
+                </button>
+              </div>
+              {achSubTab === 'list' && (
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', cursor: 'pointer' }} className="muted">
+                  <input type="checkbox" checked={showAchCodes} onChange={(e) => setShowAchCodes(e.target.checked)} />
+                  <span>Show Technical Codes</span>
+                </label>
+              )}
             </div>
-            <button type="submit" className="btn btn-primary" disabled={overview?.adminRole && !['super_admin', 'admin'].includes(overview.adminRole)}>Add Achievement</button>
-          </form>
 
-          <div className="panel table-wrap">
-            <h2 style={{ fontSize: '1.2rem', marginBottom: 12 }}>Achievements ({achievements.length})</h2>
-            {achievements.length === 0 ? (
-              <p className="muted">No achievements configured.</p>
+            {achSubTab === 'form' ? (
+              <form onSubmit={createAchievement} className="panel" style={{ display: 'grid', gap: 14, maxWidth: 620 }}>
+                <h2 style={{ fontSize: '1.15rem', margin: 0 }}>
+                  {achForm.id ? `Edit: ${achForm.title}` : 'Create New Achievement'}
+                </h2>
+                <div>
+                  <div className="muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>Choose Badge Icon</div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {ACH_ICONS.map((ic) => {
+                      const active = resolveAchIcon(achForm.iconKey) === ic.key;
+                      return (
+                        <button
+                          key={ic.key}
+                          type="button"
+                          onClick={() => setAchForm({ ...achForm, iconKey: ic.key })}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '6px 10px',
+                            borderRadius: 10,
+                            border: active ? '2px solid var(--magenta)' : '1px solid var(--border)',
+                            background: active ? 'rgba(255,46,166,0.14)' : 'var(--bg)',
+                            color: '#fff',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Icon name={ic.key} size={22} alt="" />
+                          <span>{ic.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <label style={{ display: 'grid', gap: 4, fontSize: '0.8rem' }}>
+                  <span>Title</span>
+                  <input className="input" value={achForm.title} onChange={(e) => setAchForm({ ...achForm, title: e.target.value })} placeholder="e.g. First Victory" required />
+                </label>
+                <label style={{ display: 'grid', gap: 4, fontSize: '0.8rem' }}>
+                  <span>Description</span>
+                  <input className="input" value={achForm.description} onChange={(e) => setAchForm({ ...achForm, description: e.target.value })} placeholder="e.g. Win your first verified game in the Arena." required />
+                </label>
+                <label style={{ display: 'grid', gap: 4, fontSize: '0.8rem', maxWidth: 220 }}>
+                  <span>Reward Points</span>
+                  <input className="input" type="number" min={0} max={5000} value={achForm.points} onChange={(e) => setAchForm({ ...achForm, points: e.target.value })} required />
+                </label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="submit" className="btn btn-primary" disabled={overview?.adminRole && !['super_admin', 'admin'].includes(overview.adminRole)}>
+                    {achForm.id ? 'Save Changes' : 'Add Achievement'}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setAchSubTab('list')}>
+                    Cancel
+                  </button>
+                </div>
+              </form>
             ) : (
-              <table>
-                <thead><tr><th>Code</th><th>Title</th><th>Points</th><th>Status</th><th>Actions</th></tr></thead>
-                <tbody>
-                  {achievements.map((a) => (
-                    <tr key={a.id}>
-                      <td><code>{a.code}</code></td>
-                      <td><strong>{a.title}</strong><div className="muted" style={{ fontSize: '0.78rem' }}>{a.description}</div></td>
-                      <td>{a.points}</td>
-                      <td>{a.is_active ? 'Active' : 'Disabled'}</td>
-                      <td style={{ display: 'flex', gap: 6 }}>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleAchievement(a)}>{a.is_active ? 'Disable' : 'Enable'}</button>
-                        <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteAchievement(a)}>Delete</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="panel table-wrap">
+                {achievements.length === 0 ? (
+                  <p className="muted">No achievements configured.</p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Badge &amp; Title</th>
+                        {showAchCodes && <th>Code</th>}
+                        <th>Points</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {achievements.map((a) => (
+                        <tr key={a.id}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <Icon name={resolveAchIcon(a.icon_key)} size={32} alt="" />
+                              <div>
+                                <strong>{a.title}</strong>
+                                <div className="muted" style={{ fontSize: '0.78rem' }}>{a.description}</div>
+                              </div>
+                            </div>
+                          </td>
+                          {showAchCodes && <td><code>{a.code}</code></td>}
+                          <td><strong>{a.points} pts</strong></td>
+                          <td>
+                            <span style={{ color: a.is_active ? 'var(--lime)' : 'var(--muted)', fontWeight: 700, fontSize: '0.82rem' }}>
+                              {a.is_active ? 'Active' : 'Disabled'}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => {
+                                  setAchForm({
+                                    id: a.id,
+                                    code: a.code,
+                                    title: a.title,
+                                    description: a.description,
+                                    iconKey: resolveAchIcon(a.icon_key),
+                                    points: a.points
+                                  });
+                                  setAchSubTab('form');
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleAchievement(a)}>
+                                {a.is_active ? 'Disable' : 'Enable'}
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteAchievement(a)}>
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {activeTab === 'leaderboards' && (
         <div className="panel table-wrap">
