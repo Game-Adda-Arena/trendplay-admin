@@ -5,6 +5,7 @@ import { getAdminSupabase, isSupabaseConfigured, adminApi } from '@/lib/adminCli
 import Icon from '@/components/Icon';
 import ShopManagerTab from '@/components/ShopManagerTab';
 import GiftsTab from '@/components/GiftsTab';
+import PaginationBar, { paginateList } from '@/components/PaginationBar';
 
 const NAV_GROUPS = [
   {
@@ -118,6 +119,13 @@ export default function AdminDashboardPage() {
   const [confirmModal, setConfirmModal] = useState(null);
   const [dictFilterSource, setDictFilterSource] = useState('');
   const [dictSearch, setDictSearch] = useState('');
+  const [tablePages, setTablePages] = useState({});
+  const getPage = (key) => tablePages[key] || 1;
+  const setTabPage = (key, p) => setTablePages((prev) => ({ ...prev, [key]: p }));
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [playerFilter, setPlayerFilter] = useState('all');
+  const [lbGameFilter, setLbGameFilter] = useState('all');
+  const [blogSubTab, setBlogSubTab] = useState('list');
   const [blogPosts, setBlogPosts] = useState([]);
   const [blogForm, setBlogForm] = useState({
     slug: '',
@@ -986,7 +994,7 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredGames.map((g) => {
+                  {paginateList(filteredGames, getPage('games')).items.map((g) => {
                     const st = g.status || (g.is_active ? 'live' : 'hidden');
                     const pillColor = st === 'live' ? '#22C55E' : st === 'maintenance' ? '#F59E0B' : '#9CA3AF';
                     const lastLog = logs.find((l) => l.entity_id === g.id && l.action === 'game.update');
@@ -1029,6 +1037,7 @@ export default function AdminDashboardPage() {
                   })}
                 </tbody>
               </table>
+              <PaginationBar {...paginateList(filteredGames, getPage('games'))} onPageChange={(p) => setTabPage('games', p)} />
             </div>
 
             {statusModal && (
@@ -1105,7 +1114,7 @@ export default function AdminDashboardPage() {
             <table>
               <thead><tr><th>Date</th><th>Game</th><th>Status</th></tr></thead>
               <tbody>
-                {puzzles.map((p) => (
+                {paginateList(puzzles, getPage('puzzles')).items.map((p) => (
                   <tr key={p.id}>
                     <td>{p.puzzle_date}</td>
                     <td>{p.games?.title || p.id}</td>
@@ -1114,6 +1123,7 @@ export default function AdminDashboardPage() {
                 ))}
               </tbody>
             </table>
+            <PaginationBar {...paginateList(puzzles, getPage('puzzles'))} onPageChange={(p) => setTabPage('puzzles', p)} />
           </div>
         </div>
       )}
@@ -1137,10 +1147,11 @@ export default function AdminDashboardPage() {
             {contentItems.length === 0 ? (
               <p className="muted">No game content items found.</p>
             ) : (
+              <>
               <table>
                 <thead><tr><th>Title</th><th>Game / Type</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>
-                  {contentItems.map((c) => (
+                  {paginateList(contentItems, getPage('content')).items.map((c) => (
                     <tr key={c.id}>
                       <td><strong>{c.title}</strong></td>
                       <td>{c.games?.title || '—'} · <code>{c.content_type}</code></td>
@@ -1155,6 +1166,8 @@ export default function AdminDashboardPage() {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar {...paginateList(contentItems, getPage('content'))} onPageChange={(p) => setTabPage('content', p)} />
+              </>
             )}
           </div>
         </div>
@@ -1310,6 +1323,7 @@ export default function AdminDashboardPage() {
                 {achievements.length === 0 ? (
                   <p className="muted">No achievements configured.</p>
                 ) : (
+                  <>
                   <table>
                     <thead>
                       <tr>
@@ -1321,7 +1335,7 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {achievements.map((a) => (
+                      {paginateList(achievements, getPage('achievements')).items.map((a) => (
                         <tr key={a.id}>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1374,6 +1388,8 @@ export default function AdminDashboardPage() {
                       ))}
                     </tbody>
                   </table>
+                  <PaginationBar {...paginateList(achievements, getPage('achievements'))} onPageChange={(p) => setTabPage('achievements', p)} />
+                  </>
                 )}
               </div>
             )}
@@ -1381,37 +1397,50 @@ export default function AdminDashboardPage() {
         );
       })()}
 
-      {activeTab === 'leaderboards' && (
-        <div className="panel table-wrap">
-          <h2 style={{ fontSize: '1.2rem', marginBottom: 12 }}>Leaderboard Moderation ({leaderboardEntries.length})</h2>
-          {leaderboardEntries.length === 0 ? (
-            <p className="muted">No submitted game results yet.</p>
-          ) : (
-            <table>
-              <thead><tr><th>Player</th><th>Game</th><th>Mode</th><th>Score</th><th>Verified</th><th>Actions</th></tr></thead>
-              <tbody>
-                {leaderboardEntries.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>{entry.profiles?.display_name || 'Player'}</td>
-                    <td>{entry.games?.title || '—'}</td>
-                    <td>{entry.mode}</td>
-                    <td><strong>{entry.score}</strong></td>
-                    <td style={{ color: entry.verified_server ? 'var(--lime)' : 'var(--danger)' }}>{entry.verified_server ? 'Verified' : 'Unverified'}</td>
-                    <td style={{ display: 'flex', gap: 6 }}>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleResultVerified(entry)}>
-                        {entry.verified_server ? 'Invalidate' : 'Verify'}
-                      </button>
-                      {(!overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole)) && (
-                        <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteLeaderboardResult(entry)}>Delete</button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
+      {activeTab === 'leaderboards' && (() => {
+        const filteredLb = leaderboardEntries.filter((e) => lbGameFilter === 'all' || e.games?.slug === lbGameFilter || e.game_id === lbGameFilter);
+        const pagedLb = paginateList(filteredLb, getPage('leaderboards'));
+        return (
+          <div className="panel table-wrap">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+              <h2 style={{ fontSize: '1.2rem', margin: 0 }}>Leaderboard Moderation ({filteredLb.length})</h2>
+              <select className="input" style={{ width: 'auto', minWidth: 180 }} value={lbGameFilter} onChange={(e) => { setLbGameFilter(e.target.value); setTabPage('leaderboards', 1); }}>
+                <option value="all">All Games</option>
+                {games.map((g) => <option key={g.slug} value={g.slug}>{g.title}</option>)}
+              </select>
+            </div>
+            {filteredLb.length === 0 ? (
+              <p className="muted">No submitted game results yet.</p>
+            ) : (
+              <>
+              <table>
+                <thead><tr><th>Player</th><th>Game</th><th>Mode</th><th>Score</th><th>Verified</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {pagedLb.items.map((entry) => (
+                    <tr key={entry.id}>
+                      <td>{entry.profiles?.display_name || 'Player'}</td>
+                      <td>{entry.games?.title || '—'}</td>
+                      <td>{entry.mode}</td>
+                      <td><strong>{entry.score}</strong></td>
+                      <td style={{ color: entry.verified_server ? 'var(--lime)' : 'var(--danger)' }}>{entry.verified_server ? 'Verified' : 'Unverified'}</td>
+                      <td style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleResultVerified(entry)}>
+                          {entry.verified_server ? 'Invalidate' : 'Verify'}
+                        </button>
+                        {(!overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole)) && (
+                          <button type="button" className="btn btn-secondary btn-sm" style={{ color: 'var(--danger)' }} onClick={() => deleteLeaderboardResult(entry)}>Delete</button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <PaginationBar {...pagedLb} onPageChange={(p) => setTabPage('leaderboards', p)} />
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {activeTab === 'rooms' && (
         <div className="panel table-wrap">
@@ -1425,10 +1454,11 @@ export default function AdminDashboardPage() {
           {rooms.length === 0 ? (
             <p className="muted">No multiplayer rooms recorded yet.</p>
           ) : (
+            <>
             <table>
               <thead><tr><th>Code</th><th>Game</th><th>Status</th><th>Players</th><th>Round</th><th>Action</th></tr></thead>
               <tbody>
-                {rooms.map((rm) => (
+                {paginateList(rooms, getPage('rooms')).items.map((rm) => (
                   <tr key={rm.id}>
                     <td><code>{rm.room_code}</code></td>
                     <td>{rm.games?.title || '—'}</td>
@@ -1448,6 +1478,8 @@ export default function AdminDashboardPage() {
                 ))}
               </tbody>
             </table>
+            <PaginationBar {...paginateList(rooms, getPage('rooms'))} onPageChange={(p) => setTabPage('rooms', p)} />
+            </>
           )}
         </div>
       )}
@@ -1476,13 +1508,45 @@ export default function AdminDashboardPage() {
         />
       )}
 
-      {activeTab === 'players' && (
+      {activeTab === 'players' && (() => {
+        const filteredPlayers = players.filter((pl) => {
+          if (playerFilter === 'linked' && pl.is_guest) return false;
+          if (playerFilter === 'guest' && !pl.is_guest) return false;
+          if (playerSearch.trim()) {
+            const q = playerSearch.trim().toLowerCase();
+            if (!`${pl.display_name || ''} ${pl.username || ''} ${pl.email || ''} ${pl.id || ''}`.toLowerCase().includes(q)) return false;
+          }
+          return true;
+        });
+        const pagedPlayers = paginateList(filteredPlayers, getPage('players'));
+        return (
         <div style={{ display: 'grid', gap: 14 }}>
+          <div className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <input
+              className="input"
+              style={{ maxWidth: 280 }}
+              placeholder="Search name, username, or ID..."
+              value={playerSearch}
+              onChange={(e) => { setPlayerSearch(e.target.value); setTabPage('players', 1); }}
+            />
+            <div style={{ display: 'flex', gap: 6 }}>
+              {[['all', 'All'], ['linked', 'Linked'], ['guest', 'Guest']].map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={`btn btn-sm ${playerFilter === val ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => { setPlayerFilter(val); setTabPage('players', 1); }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="panel table-wrap">
             <table>
               <thead><tr><th>Display Name</th><th>Username</th><th>Guest</th><th>Joined</th><th>Actions</th></tr></thead>
               <tbody>
-                {players.map((pl) => (
+                {pagedPlayers.items.map((pl) => (
                   <tr key={pl.id} onClick={() => setSelectedPlayer(pl)} style={{ cursor: 'pointer' }}>
                     <td>{pl.display_name}</td>
                     <td>{pl.username || '—'}</td>
@@ -1505,6 +1569,7 @@ export default function AdminDashboardPage() {
                 ))}
               </tbody>
             </table>
+            <PaginationBar {...pagedPlayers} onPageChange={(p) => setTabPage('players', p)} />
           </div>
           {selectedPlayer && (
             <div className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
@@ -1530,7 +1595,8 @@ export default function AdminDashboardPage() {
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {activeTab === 'dictionary' && (() => {
         const filteredWords = customWords.filter((w) => {
@@ -1569,7 +1635,7 @@ export default function AdminDashboardPage() {
                   <tr><th>Word</th><th>Length</th><th>Source</th><th>Added</th><th /></tr>
                 </thead>
                 <tbody>
-                  {filteredWords.map((w) => (
+                  {paginateList(filteredWords, getPage('dictionary')).items.map((w) => (
                     <tr key={w.word}>
                       <td><strong>{w.word}</strong></td>
                       <td>{w.word_length}</td>
@@ -1599,6 +1665,7 @@ export default function AdminDashboardPage() {
                   )}
                 </tbody>
               </table>
+              <PaginationBar {...paginateList(filteredWords, getPage('dictionary'))} onPageChange={(p) => setTabPage('dictionary', p)} />
             </div>
           </div>
         );
@@ -1606,6 +1673,24 @@ export default function AdminDashboardPage() {
 
       {activeTab === 'blog' && (
         <div style={{ display: 'grid', gap: 16 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className={`btn ${blogSubTab === 'list' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setBlogSubTab('list')}
+            >
+              Manage &amp; Edit ({blogPosts.length})
+            </button>
+            <button
+              type="button"
+              className={`btn ${blogSubTab === 'form' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setBlogSubTab('form')}
+            >
+              + Create / Edit Post
+            </button>
+          </div>
+
+          {blogSubTab === 'form' && (
           <form
             className="panel"
             style={{ display: 'grid', gap: 10 }}
@@ -1623,6 +1708,7 @@ export default function AdminDashboardPage() {
                 if (res?.post) {
                   setBlogPosts((prev) => [res.post, ...prev.filter((item) => item.slug !== res.post.slug)]);
                   setStatusMsg(`Saved blog post: ${res.post.slug}`);
+                  setBlogSubTab('list');
                 }
               } catch (err) {
                 setErrorMsg(err.message);
@@ -1669,7 +1755,9 @@ export default function AdminDashboardPage() {
               </button>
             </div>
           </form>
+          )}
 
+          {blogSubTab === 'list' && (
           <div className="panel">
             <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>All Blog Posts ({blogPosts.length})</h2>
             <div className="table-wrap">
@@ -1678,7 +1766,7 @@ export default function AdminDashboardPage() {
                   <tr><th>Title</th><th>Slug</th><th>Category</th><th>Status</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
-                  {blogPosts.map((post) => (
+                  {paginateList(blogPosts, getPage('blog')).items.map((post) => (
                     <tr key={post.slug}>
                       <td><strong>{post.title}</strong></td>
                       <td className="muted" style={{ fontSize: '0.82rem' }}>{post.slug}</td>
@@ -1688,17 +1776,20 @@ export default function AdminDashboardPage() {
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm"
-                          onClick={() => setBlogForm({
-                            slug: post.slug,
-                            title: post.title,
-                            description: post.description || '',
-                            category: post.category || 'Guides',
-                            cover_slug: post.cover_slug || 'shabd-guess',
-                            read_minutes: post.read_minutes || 4,
-                            related_games: Array.isArray(post.related_games) ? post.related_games.join(', ') : '',
-                            body: typeof post.body === 'string' ? post.body : JSON.stringify(post.body || [], null, 2),
-                            published: post.published !== false
-                          })}
+                          onClick={() => {
+                            setBlogForm({
+                              slug: post.slug,
+                              title: post.title,
+                              description: post.description || '',
+                              category: post.category || 'Guides',
+                              cover_slug: post.cover_slug || 'shabd-guess',
+                              read_minutes: post.read_minutes || 4,
+                              related_games: Array.isArray(post.related_games) ? post.related_games.join(', ') : '',
+                              body: typeof post.body === 'string' ? post.body : JSON.stringify(post.body || [], null, 2),
+                              published: post.published !== false
+                            });
+                            setBlogSubTab('form');
+                          }}
                         >
                           Edit
                         </button>
@@ -1725,8 +1816,10 @@ export default function AdminDashboardPage() {
                   )}
                 </tbody>
               </table>
+              <PaginationBar {...paginateList(blogPosts, getPage('blog'))} onPageChange={(p) => setTabPage('blog', p)} />
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -1763,7 +1856,7 @@ export default function AdminDashboardPage() {
               <table>
                 <thead><tr><th>Source / Type</th><th>Game / Page</th><th>Message</th><th>Email</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
-                  {filteredReports.map((r) => (
+                  {paginateList(filteredReports, getPage('reports')).items.map((r) => (
                     <tr key={r.id}>
                       <td><strong>{r.source || 'site'}</strong><div className="muted" style={{ fontSize: '0.75rem' }}>{r.target_type}</div></td>
                       <td style={{ fontSize: '0.8rem' }}>{r.game_slug || r.games?.slug || '—'}<div className="muted" style={{ fontSize: '0.72rem' }}>{r.page_url || ''}</div></td>
@@ -1782,6 +1875,7 @@ export default function AdminDashboardPage() {
                   ))}
                 </tbody>
               </table>
+              <PaginationBar {...paginateList(filteredReports, getPage('reports'))} onPageChange={(p) => setTabPage('reports', p)} />
             </div>
           </div>
         );
@@ -1989,7 +2083,7 @@ export default function AdminDashboardPage() {
           <table>
             <thead><tr><th>Time</th><th>Action</th><th>Entity</th><th>Metadata</th></tr></thead>
             <tbody>
-              {logs.map((l) => (
+              {paginateList(logs, getPage('audit')).items.map((l) => (
                 <tr key={l.id}>
                   <td className="muted">{new Date(l.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</td>
                   <td><code>{l.action}</code></td>
@@ -1999,6 +2093,7 @@ export default function AdminDashboardPage() {
               ))}
             </tbody>
           </table>
+          <PaginationBar {...paginateList(logs, getPage('audit'))} onPageChange={(p) => setTabPage('audit', p)} />
         </div>
       )}
         </div>

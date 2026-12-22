@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import PaginationBar, { paginateList } from './PaginationBar';
 
 export default function GiftsTab({ items, grants, players, token, adminApi, onReload, onNotify, prefillUser = '' }) {
+  const [giftPage, setGiftPage] = useState(1);
   const [itemId, setItemId] = useState(items?.[0]?.id || 'marble-gold');
   const [targetType, setTargetType] = useState(prefillUser ? 'single' : 'single');
   const [singleTarget, setSingleTarget] = useState(prefillUser);
@@ -149,7 +151,9 @@ export default function GiftsTab({ items, grants, players, token, adminApi, onRe
             </tr>
           </thead>
           <tbody>
-            {(grants || []).map((g) => (
+            {(() => {
+              const pagedGrants = paginateList(grants || [], giftPage);
+              return pagedGrants.items.map((g) => (
               <tr key={g.id}>
                 <td>{g.player?.username || g.player?.email || g.user_id}</td>
                 <td>{g.shop_items?.name || g.item_id}</td>
@@ -182,9 +186,23 @@ export default function GiftsTab({ items, grants, players, token, adminApi, onRe
                   </div>
                 </td>
               </tr>
-            ))}
+              ));
+            })()}
           </tbody>
         </table>
+        {(() => {
+          const pagedGrants = paginateList(grants || [], giftPage);
+          return (
+            <PaginationBar
+              safePage={pagedGrants.safePage}
+              totalPages={pagedGrants.totalPages}
+              totalCount={pagedGrants.totalCount}
+              startNum={pagedGrants.startNum}
+              endNum={pagedGrants.endNum}
+              onPageChange={setGiftPage}
+            />
+          );
+        })()}
       </div>
     </div>
   );
