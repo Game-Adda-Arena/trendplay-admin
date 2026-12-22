@@ -20,6 +20,7 @@ const NAV_GROUPS = [
       { id: 'puzzles', label: 'Daily Puzzles', icon: 'nav-daily', desc: 'Schedule custom daily puzzles or auto-fill the next 7 days automatically.' },
       { id: 'content', label: 'Game Content Bank', icon: 'cat-movies', desc: 'Add or edit Emoji Film, Dialogue, Song, Flag, and Country quiz entries.' },
       { id: 'dictionary', label: 'Custom Words', icon: 'cat-word', desc: 'Review and remove auto-added player or dictionary words.' },
+      { id: 'blog', label: 'Blog Manager', icon: 'menu-blog', desc: 'Create, edit, publish, and delete SEO blog articles.' },
       { id: 'achievements', label: 'Achievements', icon: 'task-win', desc: 'Create and manage player milestones and badge criteria.' }
     ]
   },
@@ -115,6 +116,18 @@ export default function AdminDashboardPage() {
   const [customWords, setCustomWords] = useState([]);
   const [dictFilterSource, setDictFilterSource] = useState('');
   const [dictSearch, setDictSearch] = useState('');
+  const [blogPosts, setBlogPosts] = useState([]);
+  const [blogForm, setBlogForm] = useState({
+    slug: '',
+    title: '',
+    description: '',
+    category: 'Guides',
+    cover_slug: 'shabd-guess',
+    read_minutes: 4,
+    related_games: 'shabd-guess',
+    body: '',
+    published: true
+  });
   const [mpPauseStep, setMpPauseStep] = useState(0);
   const [contentForm, setContentForm] = useState({
     gameSlug: 'emoji-film',
@@ -158,7 +171,7 @@ export default function AdminDashboardPage() {
     try {
       const ov = await adminApi('/api/admin/overview', { token });
       setOverview(ov);
-      const [g, p, pl, r, st, lg, ct, ach, lb, rm, si, sb, sg, dw] = await Promise.allSettled([
+      const [g, p, pl, r, st, lg, ct, ach, lb, rm, si, sb, sg, dw, bl] = await Promise.allSettled([
         adminApi('/api/admin/games', { token }),
         adminApi('/api/admin/puzzles', { token }),
         adminApi('/api/admin/players', { token }),
@@ -172,7 +185,8 @@ export default function AdminDashboardPage() {
         adminApi('/api/admin/shop/items', { token }),
         adminApi('/api/admin/shop/banners', { token }),
         adminApi('/api/admin/shop/grants?active=1', { token }),
-        adminApi('/api/admin/dictionary', { token })
+        adminApi('/api/admin/dictionary', { token }),
+        adminApi('/api/admin/blog', { token })
       ]);
       if (g.status === 'fulfilled') setGames(g.value.games || []);
       if (p.status === 'fulfilled') setPuzzles(p.value.puzzles || []);
@@ -192,6 +206,7 @@ export default function AdminDashboardPage() {
       if (sb.status === 'fulfilled') setShopBanners(sb.value.banners || []);
       if (sg.status === 'fulfilled') setShopGrants(sg.value.grants || []);
       if (dw.status === 'fulfilled') setCustomWords(dw.value.words || []);
+      if (bl.status === 'fulfilled') setBlogPosts(bl.value.posts || []);
     } catch (err) {
       setOverview(null);
       setErrorMsg(err.message);
@@ -1350,6 +1365,132 @@ export default function AdminDashboardPage() {
           </div>
         );
       })()}
+
+      {activeTab === 'blog' && (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <form
+            className="panel"
+            style={{ display: 'grid', gap: 10 }}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const res = await adminApi('/api/admin/blog', {
+                  token: session?.access_token,
+                  method: 'POST',
+                  body: {
+                    ...blogForm,
+                    read_minutes: Number(blogForm.read_minutes) || 4
+                  }
+                });
+                if (res?.post) {
+                  setBlogPosts((prev) => [res.post, ...prev.filter((item) => item.slug !== res.post.slug)]);
+                  setStatusMsg(`Saved blog post: ${res.post.slug}`);
+                }
+              } catch (err) {
+                setErrorMsg(err.message);
+              }
+            }}
+          >
+            <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Create / Edit Blog Post</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+              <input className="input" placeholder="Slug (e.g. shabd-guess-tips)" value={blogForm.slug} onChange={(e) => setBlogForm((f) => ({ ...f, slug: e.target.value }))} required />
+              <input className="input" placeholder="Title" value={blogForm.title} onChange={(e) => setBlogForm((f) => ({ ...f, title: e.target.value }))} required />
+              <select className="input" value={blogForm.category} onChange={(e) => setBlogForm((f) => ({ ...f, category: e.target.value }))}>
+                <option value="Guides">Guides</option>
+                <option value="Strategy">Strategy</option>
+                <option value="How to Play">How to Play</option>
+                <option value="News">News</option>
+              </select>
+              <input className="input" placeholder="Cover game slug (e.g. shabd-guess)" value={blogForm.cover_slug} onChange={(e) => setBlogForm((f) => ({ ...f, cover_slug: e.target.value }))} />
+            </div>
+            <input className="input" placeholder="SEO Meta Description" value={blogForm.description} onChange={(e) => setBlogForm((f) => ({ ...f, description: e.target.value }))} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px auto', gap: 10, alignItems: 'center' }}>
+              <input className="input" placeholder="Related game slugs (comma separated)" value={blogForm.related_games} onChange={(e) => setBlogForm((f) => ({ ...f, related_games: e.target.value }))} />
+              <input className="input" type="number" min={1} max={30} placeholder="Read min" value={blogForm.read_minutes} onChange={(e) => setBlogForm((f) => ({ ...f, read_minutes: e.target.value }))} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.86rem' }}>
+                <input type="checkbox" checked={blogForm.published} onChange={(e) => setBlogForm((f) => ({ ...f, published: e.target.checked }))} />
+                Published
+              </label>
+            </div>
+            <textarea
+              className="input"
+              rows={6}
+              placeholder='Article body (plain paragraphs separated by blank lines, or JSON sections [{"heading":"...","paragraphs":["..."]}])'
+              value={blogForm.body}
+              onChange={(e) => setBlogForm((f) => ({ ...f, body: e.target.value }))}
+              required
+            />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="submit" className="btn btn-primary btn-sm">Save &amp; Publish</button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setBlogForm({ slug: '', title: '', description: '', category: 'Guides', cover_slug: 'shabd-guess', read_minutes: 4, related_games: 'shabd-guess', body: '', published: true })}
+              >
+                Clear
+              </button>
+            </div>
+          </form>
+
+          <div className="panel">
+            <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>All Blog Posts ({blogPosts.length})</h2>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr><th>Title</th><th>Slug</th><th>Category</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {blogPosts.map((post) => (
+                    <tr key={post.slug}>
+                      <td><strong>{post.title}</strong></td>
+                      <td className="muted" style={{ fontSize: '0.82rem' }}>{post.slug}</td>
+                      <td><span className="pill">{post.category}</span></td>
+                      <td>{post.published ? 'Published' : 'Draft'}</td>
+                      <td style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setBlogForm({
+                            slug: post.slug,
+                            title: post.title,
+                            description: post.description || '',
+                            category: post.category || 'Guides',
+                            cover_slug: post.cover_slug || 'shabd-guess',
+                            read_minutes: post.read_minutes || 4,
+                            related_games: Array.isArray(post.related_games) ? post.related_games.join(', ') : '',
+                            body: typeof post.body === 'string' ? post.body : JSON.stringify(post.body || [], null, 2),
+                            published: post.published !== false
+                          })}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          style={{ color: '#FB7185', borderColor: 'rgba(251,113,133,0.45)' }}
+                          onClick={async () => {
+                            try {
+                              await adminApi(`/api/admin/blog/${encodeURIComponent(post.slug)}`, { token: session?.access_token, method: 'DELETE' });
+                              setBlogPosts((prev) => prev.filter((item) => item.slug !== post.slug));
+                            } catch (err) {
+                              setErrorMsg(err.message);
+                            }
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {blogPosts.length === 0 && (
+                    <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No blog posts yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {activeTab === 'reports' && (() => {
         const filteredReports = reports.filter((r) => {
