@@ -114,6 +114,7 @@ export default function AdminDashboardPage() {
   const [reportFilterSource, setReportFilterSource] = useState('');
   const [reportSearch, setReportSearch] = useState('');
   const [customWords, setCustomWords] = useState([]);
+  const [showTechKeys, setShowTechKeys] = useState(false);
   const [dictFilterSource, setDictFilterSource] = useState('');
   const [dictSearch, setDictSearch] = useState('');
   const [blogPosts, setBlogPosts] = useState([]);
@@ -1643,16 +1644,42 @@ export default function AdminDashboardPage() {
               Settings modifications require <code>super_admin</code> or <code>admin</code> role (enforced server-side).
             </p>
           )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>Platform Controls</div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', cursor: 'pointer' }} className="muted">
+              <input type="checkbox" checked={showTechKeys} onChange={(e) => setShowTechKeys(e.target.checked)} />
+              <span>Show Technical Keys</span>
+            </label>
+          </div>
           <table>
-            <thead><tr><th>Key</th><th>Value (JSON)</th><th>Public</th><th>Action</th></tr></thead>
+            <thead>
+              <tr>
+                <th>{showTechKeys ? 'Setting / Key' : 'Setting'}</th>
+                <th>{showTechKeys ? 'Value (JSON)' : 'Value'}</th>
+                <th>Visibility</th>
+                <th>Action</th>
+              </tr>
+            </thead>
             <tbody>
-              {settings.map((s) => {
+              {settings
+                .filter((s) => showTechKeys || s.key !== 'rewarded_ads')
+                .map((s) => {
+                const SETTING_LABELS = {
+                  daily_reset_timezone: 'Daily Reset Timezone',
+                  guest_play_enabled: 'Guest Play',
+                  leaderboard_max_limit: 'Leaderboard Max Limit',
+                  maintenance_mode: 'Maintenance Mode',
+                  multiplayer_enabled: 'Multiplayer Rooms',
+                  rewarded_ads: 'Rewarded Ads (Raw JSON)'
+                };
+                const friendlyLabel = SETTING_LABELS[s.key] || s.key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
                 const isEditing = editingSettingKey === s.key;
                 const canEdit = !overview?.adminRole || ['super_admin', 'admin'].includes(overview.adminRole);
                 return (
                   <tr key={s.key}>
                     <td>
-                      <code>{s.key}</code>
+                      <strong>{friendlyLabel}</strong>
+                      {showTechKeys && <code style={{ marginLeft: 8, fontSize: '0.74rem', opacity: 0.75 }}>{s.key}</code>}
                       {s.description && <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>{s.description}</div>}
                     </td>
                     <td style={{ maxWidth: 320, wordBreak: 'break-word' }}>
